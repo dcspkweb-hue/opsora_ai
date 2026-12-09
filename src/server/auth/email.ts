@@ -3,101 +3,101 @@ import "server-only";
 import nodemailer from "nodemailer";
 
 function getEmailConfig() {
-    const {
-        SMTP_HOST,
-        SMTP_PORT,
-        SMTP_SECURE,
-        SMTP_USER,
-        SMTP_PASSWORD,
-        EMAIL_FROM,
-        APP_URL,
-    } = process.env;
+  const {
+    SMTP_HOST,
+    SMTP_PORT,
+    SMTP_SECURE,
+    SMTP_USER,
+    SMTP_PASSWORD,
+    EMAIL_FROM,
+    APP_URL,
+  } = process.env;
 
-    if (
-        !SMTP_HOST ||
-        !SMTP_PORT ||
-        !SMTP_USER ||
-        !SMTP_PASSWORD ||
-        !EMAIL_FROM ||
-        !APP_URL
-    ) {
-        throw new Error("Email configuration is incomplete. Check your environment variables.");
-    }
+  if (
+    !SMTP_HOST ||
+    !SMTP_PORT ||
+    !SMTP_USER ||
+    !SMTP_PASSWORD ||
+    !EMAIL_FROM ||
+    !APP_URL
+  ) {
+    throw new Error("Email configuration is incomplete. Check your environment variables.");
+  }
 
-    return {
-        host: SMTP_HOST,
-        port: Number(SMTP_PORT),
-        secure: SMTP_SECURE === "true",
-        auth: {
-            user: SMTP_USER,
-            pass: SMTP_PASSWORD,
-        },
-        from: EMAIL_FROM,
-        appUrl: APP_URL.replace(/\/+$/, ""),
-    };
+  return {
+    host: SMTP_HOST,
+    port: Number(SMTP_PORT),
+    secure: SMTP_SECURE === "true",
+    auth: {
+      user: SMTP_USER,
+      pass: SMTP_PASSWORD,
+    },
+    from: EMAIL_FROM,
+    appUrl: APP_URL.replace(/\/+$/, ""),
+  };
 }
 
 function createTransporter() {
-    const config = getEmailConfig();
+  const config = getEmailConfig();
 
-    return {
-        config,
-        transporter: nodemailer.createTransport({
-            host: config.host,
-            port: config.port,
-            secure: config.secure,
-            auth: config.auth,
-        }),
-    };
+  return {
+    config,
+    transporter: nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: config.auth,
+    }),
+  };
 }
 
 function escapeHtml(value: string) {
-    return value.replace(/[&<>"']/g, (char) => {
-        const entities: Record<string, string> = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#39;",
-        };
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
 
-        return entities[char];
-    });
+    return entities[char];
+  });
 }
 
 export async function verifySmtpConnection() {
-    const { transporter } = createTransporter();
-    await transporter.verify();
+  const { transporter } = createTransporter();
+  await transporter.verify();
 }
 
 export async function sendVerificationEmail(
-    email: string,
-    name: string,
-    token: string,
+  email: string,
+  name: string,
+  token: string,
 ) {
-    const { config, transporter } = createTransporter();
+  const { config, transporter } = createTransporter();
 
-    const verificationUrl =
-        `${config.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  const verificationUrl =
+    `${config.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
 
-    const safeName = escapeHtml(name);
-    const safeUrl = escapeHtml(verificationUrl);
+  const safeName = escapeHtml(name);
+  const safeUrl = escapeHtml(verificationUrl);
 
-    await transporter.sendMail({
-        from: config.from,
-        to: email,
-        subject: "Verify your Opsora AI account",
-        text: [
-            `Hello ${name},`,
-            "",
-            "Thank you for registering with Opsora AI.",
-            "Please verify your email using this link:",
-            verificationUrl,
-            "",
-            "This link expires in 24 hours.",
-            "If you did not create this account, you can ignore this email.",
-        ].join("\n"),
-        html: `
+  await transporter.sendMail({
+    from: config.from,
+    to: email,
+    subject: "Verify your Opsora AI account",
+    text: [
+      `Hello ${name},`,
+      "",
+      "Thank you for registering with Opsora AI.",
+      "Please verify your email using this link:",
+      verificationUrl,
+      "",
+      "This link expires in 24 hours.",
+      "If you did not create this account, you can ignore this email.",
+    ].join("\n"),
+    html: `
       <!DOCTYPE html>
       <html>
         <body style="margin:0;padding:32px;background:#f4f5f8;font-family:Arial,sans-serif;">
@@ -117,37 +117,37 @@ export async function sendVerificationEmail(
         </body>
       </html>
     `,
-    });
+  });
 }
 
 export async function sendPasswordResetEmail(
-    email: string,
-    name: string,
-    token: string,
+  email: string,
+  name: string,
+  token: string,
 ) {
-    const { config, transporter } = createTransporter();
+  const { config, transporter } = createTransporter();
 
-    const resetUrl =
-        `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  const resetUrl =
+    `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
-    const safeName = escapeHtml(name);
-    const safeUrl = escapeHtml(resetUrl);
+  const safeName = escapeHtml(name);
+  const safeUrl = escapeHtml(resetUrl);
 
-    await transporter.sendMail({
-        from: config.from,
-        to: email,
-        subject: "Reset your Opsora AI password",
-        text: [
-            `Hello ${name},`,
-            "",
-            "We received a request to reset your Opsora AI password.",
-            "Use this link to choose a new password:",
-            resetUrl,
-            "",
-            "This link expires in 30 minutes.",
-            "If you did not request a password reset, ignore this email.",
-        ].join("\n"),
-        html: `
+  await transporter.sendMail({
+    from: config.from,
+    to: email,
+    subject: "Reset your Opsora AI password",
+    text: [
+      `Hello ${name},`,
+      "",
+      "We received a request to reset your Opsora AI password.",
+      "Use this link to choose a new password:",
+      resetUrl,
+      "",
+      "This link expires in 30 minutes.",
+      "If you did not request a password reset, ignore this email.",
+    ].join("\n"),
+    html: `
       <!DOCTYPE html>
       <html>
         <body style="margin:0;padding:32px;background:#f4f5f8;font-family:Arial,sans-serif;">
@@ -167,5 +167,62 @@ export async function sendPasswordResetEmail(
         </body>
       </html>
     `,
-    });
+  });
+}
+
+export async function sendOrganizationInvitationEmail(
+  email: string,
+  inviterName: string,
+  companyName: string,
+  role: string,
+  token: string,
+) {
+  const { config, transporter } = createTransporter();
+
+  const invitationUrl =
+    `${config.appUrl}/accept-invitation?token=${encodeURIComponent(token)}`;
+
+  const safeInviter = escapeHtml(inviterName);
+  const safeCompany = escapeHtml(companyName);
+  const safeRole = escapeHtml(role);
+  const safeUrl = escapeHtml(invitationUrl);
+
+  await transporter.sendMail({
+    from: config.from,
+    to: email,
+    subject: `You're invited to join ${companyName} on Opsora AI`,
+    text: [
+      `Hello,`,
+      "",
+      `${inviterName} has invited you to join ${companyName} on Opsora AI.`,
+      `Your assigned role: ${role}`,
+      "",
+      "Accept your invitation using this link:",
+      invitationUrl,
+      "",
+      "This invitation expires in 7 days.",
+      "If you weren't expecting this invitation, you can ignore this email.",
+    ].join("\n"),
+    html: `
+          <!DOCTYPE html>
+          <html>
+            <body style="margin:0;padding:32px;background:#f4f5f8;font-family:Arial,sans-serif;">
+              <div style="max-width:560px;margin:auto;background:#ffffff;padding:36px;border-radius:12px;">
+                <h2 style="color:#14243b;">Organization Invitation</h2>
+                <p>Hello,</p>
+                <p><strong>${safeInviter}</strong> has invited you to join <strong>${safeCompany}</strong> on Opsora AI.</p>
+                <p>Your assigned role: <strong>${safeRole}</strong></p>
+                <p style="margin:32px 0;">
+                  <a href="${safeUrl}"
+                     style="background:#d5aa52;color:#14243b;padding:14px 24px;text-decoration:none;border-radius:8px;font-weight:bold;">
+                    Accept Invitation
+                  </a>
+                </p>
+                <p>This invitation expires in 7 days.</p>
+                <p style="color:#777;font-size:13px;">If you weren't expecting this invitation, you can ignore this email.</p>
+              </div>
+            </body>
+          </html>
+        `,
+  });
 }

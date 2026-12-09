@@ -59,6 +59,7 @@ model Company {
   departments  Department[]
   users        User[]
   memberships  OrganizationMember[]
+  invitations  Invitation[]
   employees    Employee[]
   shifts       Shift[]
   attendance   Attendance[]
@@ -123,11 +124,13 @@ model User {
   passwordResetTokenHash     String?   @unique
   passwordResetExpiresAt     DateTime?
 
-  employee    Employee?
-  scopes      ManagerScope[]
-  auditLogs   AuditLog[]
-  sessions    AuthSession[]
-  memberships OrganizationMember[]
+  employee            Employee?
+  scopes              ManagerScope[]
+  auditLogs           AuditLog[]
+  sessions            AuthSession[]
+  memberships         OrganizationMember[]
+  sentInvitations     Invitation[]         @relation("InvitationInviter")
+  acceptedInvitations Invitation[]         @relation("InvitationAccepter")
 
   createdAt DateTime @default(now())
 
@@ -174,6 +177,35 @@ model OrganizationMember {
   @@unique([userId, companyId])
   @@index([companyId, role])
   @@index([userId, isActive])
+}
+
+model Invitation {
+  id String @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  email String
+  role  Role
+
+  tokenHash String @unique
+
+  invitedByUserId String?
+  invitedBy       User?   @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+
+  acceptedByUserId String?
+  acceptedBy       User?   @relation("InvitationAccepter", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, email])
+  @@index([companyId, createdAt])
+  @@index([expiresAt])
 }
 
 // Which branches a MANAGER may see and act on. OWNER and ADMIN ignore this table.

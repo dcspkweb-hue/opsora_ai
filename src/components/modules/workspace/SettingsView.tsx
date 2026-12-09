@@ -24,6 +24,7 @@ const tabs = [
   { id: "company", label: "Company" },
   { id: "branches", label: "Branches" },
   { id: "roles", label: "Roles & access" },
+  { id: "invitations", label: "Invitations" },
   { id: "integrations", label: "Integrations" },
 ] as const;
 
@@ -78,6 +79,20 @@ type CompanyMember = {
     emailVerifiedAt: string | null;
     lastLoginAt: string | null;
   };
+};
+
+type Invitation = {
+  id: string;
+  email: string;
+  role: "ADMIN" | "MANAGER" | "EMPLOYEE";
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  invitedBy: {
+    name: string | null;
+    email: string;
+  } | null;
 };
 
 const emptyBranchForm: BranchForm = {
@@ -144,6 +159,15 @@ export function SettingsView({
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState("");
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
+  const [invitationsLoading, setInvitationsLoading] = useState(false);
+  const [invitationsError, setInvitationsError] = useState("");
+  const [invitationEmail, setInvitationEmail] = useState("");
+  const [invitationRole, setInvitationRole] =
+    useState<"ADMIN" | "MANAGER" | "EMPLOYEE">("EMPLOYEE");
+  const [invitationSaving, setInvitationSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -265,6 +289,48 @@ export function SettingsView({
       cancelled = true;
     };
   }, [tab]);
+
+
+  useEffect(() => {
+    if (tab !== "invitations" || !canManage) return;
+
+    let cancelled = false;
+
+    async function loadInvitations() {
+      try {
+        setInvitationsLoading(true);
+        setInvitationsError("");
+
+        const response = await fetch("/api/v1/settings/invitations");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result?.error || "Could not load invitations.");
+        }
+
+        if (!cancelled) {
+          setInvitations(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setInvitationsError(
+            err instanceof Error ? err.message : "Could not load invitations.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setInvitationsLoading(false);
+        }
+      }
+    }
+
+    loadInvitations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, canManage]);
+
 
   function updateField<K extends keyof CompanyProfile>(
     key: K,
@@ -497,6 +563,118 @@ export function SettingsView({
       setUpdatingMemberId(null);
     }
   }
+
+
+  async function sendInvitation(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!canManage || invitationSaving) return;
+
+    try {
+      setInvitationSaving(true);
+      setInvitationsError("");
+
+      const response = await fetch("/api/v1/settings/invitations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: invitationEmail,
+          role: invitationRole,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not send invitation.");
+      }
+
+      setInvitationEmail("");
+      toast("Invitation sent successfully.");
+
+      const refreshResponse = await fetch("/api/v1/settings/invitations");
+      const refreshed = await refreshResponse.json();
+
+      if (!refreshResponse.ok) {
+        throw new Error(
+          refreshed?.error || "Invitation sent, but the list could not refresh.",
+        );
+      }
+
+      setInvitations(refreshed);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not send invitation.";
+
+      setInvitationsError(message);
+      toast(message);
+    } finally {
+      setInvitationSaving(false);
+    }
+  }
+
+
+  async function handleInvitationAction(
+    invitationId: string,
+    action: "resend" | "revoke",
+  ) {
+    if (!canManage || invitationActionId) return;
+
+    const invitation = invitations.find((item) => item.id === invitationId);
+
+    if (!invitation) return;
+
+    if (!isOwner && invitation.role === "ADMIN") {
+      toast("Only the company owner can manage administrator invitations.");
+      return;
+    }
+
+    try {
+      setInvitationActionId(invitationId);
+      setInvitationsError("");
+
+      const response = await fetch(
+        action === "resend"
+          ? `/api/v1/settings/invitations/${invitationId}/resend`
+          : `/api/v1/settings/invitations/${invitationId}`,
+        { method: action === "resend" ? "POST" : "PATCH" },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || `Could not ${action} invitation.`);
+      }
+
+      toast(
+        action === "resend"
+          ? "Invitation email resent successfully."
+          : "Invitation revoked successfully.",
+      );
+
+      const refreshResponse = await fetch("/api/v1/settings/invitations");
+      const refreshed = await refreshResponse.json();
+
+      if (!refreshResponse.ok) {
+        throw new Error(
+          refreshed?.error || "Action succeeded, but invitation history could not refresh.",
+        );
+      }
+
+      setInvitations(refreshed);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : `Could not ${action} invitation.`;
+
+      setInvitationsError(message);
+      toast(message);
+    } finally {
+      setInvitationActionId(null);
+    }
+  }
+
 
   return (
     <div className="space-y-4">
@@ -1050,6 +1228,165 @@ export function SettingsView({
               <KeyRound size={13} />
               2FA / OTP and SSO for Enterprise are on the roadmap.
             </p>
+          </div>
+        </GlassCard>
+      )}
+
+
+      {tab === "invitations" && (
+        <GlassCard
+          title="Organization invitations"
+          icon={<Users size={15} />}
+          delay={60}
+        >
+          <div className="space-y-5">
+            <div>
+              <p className="text-sm text-white/65">
+                Invite people to join this organization by email.
+              </p>
+              <p className="mt-1 text-xs text-white/40">
+                Invitations expire after 7 days. Each invitation can only be accepted once.
+              </p>
+            </div>
+
+            <form
+              onSubmit={sendInvitation}
+              className="grid gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 md:grid-cols-[1fr_180px_auto] md:items-end"
+            >
+              <Field label="Email address">
+                <Input
+                  type="email"
+                  value={invitationEmail}
+                  onChange={(event) => setInvitationEmail(event.target.value)}
+                  placeholder="employee@company.com"
+                  required
+                  maxLength={254}
+                  disabled={invitationSaving}
+                />
+              </Field>
+
+              <Field label="Organization role">
+                <Select
+                  value={invitationRole}
+                  onChange={(event) =>
+                    setInvitationRole(
+                      event.target.value as "ADMIN" | "MANAGER" | "EMPLOYEE",
+                    )
+                  }
+                  disabled={invitationSaving}
+                >
+                  <option value="EMPLOYEE">Employee</option>
+                  <option value="MANAGER">Manager</option>
+                  {isOwner && <option value="ADMIN">Admin</option>}
+                </Select>
+              </Field>
+
+              <Button type="submit" disabled={invitationSaving}>
+                <span className="inline-flex items-center gap-2">
+                  <Plus size={15} />
+                  {invitationSaving ? "Sending..." : "Send invitation"}
+                </span>
+              </Button>
+            </form>
+
+            {invitationsError && (
+              <div className="rounded-xl border border-red-400/15 bg-red-400/5 p-3">
+                <p className="text-sm text-red-300">{invitationsError}</p>
+              </div>
+            )}
+
+            <div>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">
+                  Invitation history
+                </h3>
+                <Badge>{invitations.length} total</Badge>
+              </div>
+
+              {invitationsLoading ? (
+                <p className="py-8 text-center text-sm text-white/50">
+                  Loading invitations...
+                </p>
+              ) : invitations.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
+                  <Users size={24} className="mx-auto text-white/30" />
+                  <p className="mt-3 text-sm text-white/60">
+                    No invitations have been sent yet.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {invitations.map((invitation) => {
+                    const status = invitation.acceptedAt
+                      ? "Accepted"
+                      : invitation.revokedAt
+                        ? "Revoked"
+                        : new Date(invitation.expiresAt) <= new Date()
+                          ? "Expired"
+                          : "Pending";
+
+                    return (
+                      <div
+                        key={invitation.id}
+                        className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="break-all text-sm font-medium text-white">
+                            {invitation.email}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Badge>{invitation.role}</Badge>
+                            <Badge>{status}</Badge>
+                          </div>
+                          <p className="mt-2 text-xs text-white/40">
+                            Invited{" "}
+                            {new Date(invitation.createdAt).toLocaleDateString()}
+                            {" · "}
+                            Expires{" "}
+                            {new Date(invitation.expiresAt).toLocaleDateString()}
+                          </p>
+                          {invitation.invitedBy && (
+                            <p className="mt-1 text-xs text-white/35">
+                              Sent by{" "}
+                              {invitation.invitedBy.name ||
+                                invitation.invitedBy.email}
+                            </p>
+                          )}
+                        </div>
+                        {(status === "Pending" || status === "Expired") &&
+                          (isOwner || invitation.role !== "ADMIN") && (
+                            <div className="flex shrink-0 flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="glass"
+                                disabled={invitationActionId !== null}
+                                onClick={() =>
+                                  handleInvitationAction(invitation.id, "resend")
+                                }
+                              >
+                                {invitationActionId === invitation.id
+                                  ? "Processing..."
+                                  : "Resend"}
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="glass"
+                                disabled={invitationActionId !== null}
+                                onClick={() =>
+                                  handleInvitationAction(invitation.id, "revoke")
+                                }
+                              >
+                                Revoke
+                              </Button>
+                            </div>
+                          )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </GlassCard>
       )}
