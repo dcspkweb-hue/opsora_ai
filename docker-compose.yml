@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: opsora
+      POSTGRES_PASSWORD: opsora_dev_password
+      POSTGRES_DB: opsora
+    ports:
+      - "5432:5432"
+    volumes:
+      - opsora_db:/var/lib/postgresql/data
+
+volumes:
+  opsora_db:

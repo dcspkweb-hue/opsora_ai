@@ -1,0 +1,543 @@
+// Opsora AI — central PostgreSQL database (Prisma 7)
+// One database for every client app (React web now, React Native mobile later).
+// Every business table carries companyId so each client company's data stays separate.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// The connection URL lives in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  EXITED
+}
+
+enum ShiftStatus {
+  SCHEDULED
+  PUBLISHED
+  CANCELLED
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EnrollmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+// ---------- Platform ----------
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  industry  String?
+  country   String   @default("Pakistan")
+  timezone  String   @default("Asia/Karachi")
+  currency  String   @default("PKR")
+  plan      String   @default("TRIAL")
+  createdAt DateTime @default(now())
+
+  locations    Location[]
+  departments  Department[]
+  users        User[]
+  memberships  OrganizationMember[]
+  employees    Employee[]
+  shifts       Shift[]
+  attendance   Attendance[]
+  leaves       LeaveRequest[]
+  courses      Course[]
+  enrollments  Enrollment[]
+  posts        Post[]
+  reviews      Review[]
+  goals        Goal[]
+  aiLogs       AiLog[]
+  auditLogs    AuditLog[]
+  documents    EmployeeDocument[]
+  balances     LeaveBalance[]
+  cycles       ReviewCycle[]
+  suggestions  Suggestion[]
+  rules        AutomationRule[]
+  agentActions AgentAction[]
+}
+
+model Location {
+  id        String         @id @default(cuid())
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  city      String?
+  address   String?
+  latitude  Float?
+  longitude Float?
+  radiusM   Int            @default(150) // geofence radius for GPS clock-in
+  employees Employee[]
+  shifts    Shift[]
+  managers  ManagerScope[]
+  createdAt DateTime       @default(now())
+
+  @@index([companyId])
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  employees Employee[]
+
+  @@index([companyId])
+}
+
+model User {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  name                       String?
+  email                      String    @unique
+  passwordHash               String
+  role                       Role      @default(EMPLOYEE)
+  isActive                   Boolean   @default(true)
+  lastLoginAt                DateTime?
+  emailVerifiedAt            DateTime?
+  verificationTokenHash      String?   @unique
+  verificationTokenExpiresAt DateTime?
+  passwordResetTokenHash     String?   @unique
+  passwordResetExpiresAt     DateTime?
+
+  employee    Employee?
+  scopes      ManagerScope[]
+  auditLogs   AuditLog[]
+  sessions    AuthSession[]
+  memberships OrganizationMember[]
+
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// Database-backed sessions allow logout and password changes to revoke tokens.
+
+model AuthSession {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  activeMembershipId String?
+  activeMembership   OrganizationMember? @relation("ActiveMembershipSessions", fields: [activeMembershipId], references: [id], onDelete: SetNull)
+
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@index([activeMembershipId])
+}
+
+model OrganizationMember {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  role     Role    @default(EMPLOYEE)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions AuthSession[] @relation("ActiveMembershipSessions")
+
+  @@unique([userId, companyId])
+  @@index([companyId, role])
+  @@index([userId, isActive])
+}
+
+// Which branches a MANAGER may see and act on. OWNER and ADMIN ignore this table.
+model ManagerScope {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, locationId])
+  @@index([locationId])
+}
+
+// Every sensitive change: role changes, salary edits, approvals, deletes, AI agent actions.
+model AuditLog {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String // e.g. leave.approve, user.role.change
+  entity    String // e.g. LeaveRequest
+  entityId  String
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+// ---------- HR ----------
+
+model Employee {
+  id            String             @id @default(cuid())
+  companyId     String
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId        String?            @unique
+  user          User?              @relation(fields: [userId], references: [id])
+  firstName     String
+  lastName      String
+  email         String?
+  phone         String?
+  jobTitle      String?
+  locationId    String?
+  location      Location?          @relation(fields: [locationId], references: [id])
+  departmentId  String?
+  department    Department?        @relation(fields: [departmentId], references: [id])
+  managerId     String?
+  manager       Employee?          @relation("Reports", fields: [managerId], references: [id])
+  reports       Employee[]         @relation("Reports")
+  hireDate      DateTime           @default(now())
+  monthlySalary Int? // in Company.currency; OWNER/ADMIN only
+  status        EmploymentStatus   @default(ACTIVE)
+  shifts        Shift[]
+  attendance    Attendance[]
+  leaves        LeaveRequest[]
+  enrollments   Enrollment[]
+  reviewsGiven  Review[]           @relation("Reviewer")
+  reviewsGot    Review[]           @relation("Reviewee")
+  goals         Goal[]
+  documents     EmployeeDocument[]
+  balances      LeaveBalance[]
+  postReads     PostRead[]
+  comments      Comment[]
+  posts         Post[]
+  createdAt     DateTime           @default(now())
+
+  @@index([companyId])
+}
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  companyId  String
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       String // Annual, Sick, Casual, Unpaid
+  startDate  DateTime
+  endDate    DateTime
+  reason     String?
+  status     LeaveStatus @default(PENDING)
+  createdAt  DateTime    @default(now())
+
+  @@index([companyId, status])
+}
+
+model LeaveBalance {
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       String // Annual, Sick, Casual
+  year       Int
+  allowed    Int // days
+  used       Int      @default(0)
+
+  @@unique([employeeId, type, year])
+  @@index([companyId])
+}
+
+model EmployeeDocument {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  kind       String // CNIC copy, Contract, Medical, Certificate
+  fileUrl    String // object storage key, never a public link
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([companyId])
+}
+
+// ---------- Scheduler & Attendance ----------
+
+model Shift {
+  id         String       @id @default(cuid())
+  companyId  String
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  locationId String
+  location   Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  role       String?
+  startsAt   DateTime
+  endsAt     DateTime
+  status     ShiftStatus  @default(PUBLISHED)
+  notes      String?
+  attendance Attendance[]
+  createdAt  DateTime     @default(now())
+
+  @@index([companyId, startsAt])
+}
+
+model Attendance {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shiftId     String?
+  shift       Shift?    @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  clockIn     DateTime
+  clockOut    DateTime?
+  inLat       Float?
+  inLng       Float?
+  minutesLate Int       @default(0)
+  source      String    @default("web") // web | mobile | biometric | kiosk
+  createdAt   DateTime  @default(now())
+
+  @@index([companyId, clockIn])
+}
+
+// ---------- eLearning ----------
+
+model Course {
+  id          String         @id @default(cuid())
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  category    String?
+  passScore   Int            @default(70)
+  lessons     Lesson[]
+  questions   QuizQuestion[]
+  enrollments Enrollment[]
+  createdAt   DateTime       @default(now())
+
+  @@index([companyId])
+}
+
+model Lesson {
+  id       String @id @default(cuid())
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  order    Int
+  title    String
+  content  String
+}
+
+model QuizQuestion {
+  id           String   @id @default(cuid())
+  courseId     String
+  course       Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  question     String
+  options      String[]
+  correctIndex Int
+}
+
+model Enrollment {
+  id                   String           @id @default(cuid())
+  companyId            String
+  company              Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  courseId             String
+  course               Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  employeeId           String
+  employee             Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  status               EnrollmentStatus @default(NOT_STARTED)
+  progress             Int              @default(0) // percent
+  score                Int?
+  dueDate              DateTime?
+  completedAt          DateTime?
+  certificateExpiresAt DateTime?
+
+  @@unique([courseId, employeeId])
+  @@index([companyId])
+}
+
+// ---------- News & Communication ----------
+
+model Post {
+  id         String     @id @default(cuid())
+  companyId  String
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     Employee?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  title      String
+  body       String
+  locationId String? // null = whole company
+  mustAck    Boolean    @default(false)
+  pinned     Boolean    @default(false)
+  reads      PostRead[]
+  comments   Comment[]
+  createdAt  DateTime   @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+model PostRead {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  readAt     DateTime @default(now())
+
+  @@unique([postId, employeeId])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  body       String
+  createdAt  DateTime @default(now())
+}
+
+// ---------- Feedback & Reviews ----------
+
+model Review {
+  id           String       @id @default(cuid())
+  companyId    String
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reviewerId   String
+  reviewer     Employee     @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  revieweeId   String
+  reviewee     Employee     @relation("Reviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+  cycleId      String?
+  cycle        ReviewCycle? @relation(fields: [cycleId], references: [id], onDelete: SetNull)
+  type         String       @default("PEER") // MANAGER | PEER | SELF | RECOGNITION
+  rating       Int // 1-5
+  strengths    String?
+  improvements String?
+  period       String? // e.g. 2026-Q4
+  createdAt    DateTime     @default(now())
+
+  @@index([companyId])
+}
+
+model Goal {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title      String
+  progress   Int       @default(0)
+  dueDate    DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([companyId])
+}
+
+model ReviewCycle {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String // e.g. 2026-Q4
+  startsAt  DateTime
+  endsAt    DateTime
+  reviews   Review[]
+
+  @@index([companyId])
+}
+
+// Confidential channel: no employee link on purpose, so it stays anonymous.
+model Suggestion {
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  locationId String?
+  body       String
+  status     String   @default("NEW") // NEW | IN_REVIEW | CLOSED
+  createdAt  DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// ---------- AI ----------
+
+// No-code When -> Then rules (Automations screen).
+model AutomationRule {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  trigger   String // e.g. employee.called_in_sick
+  action    String // e.g. offer_open_shift
+  config    Json?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// Actions an AI agent proposes. Nothing runs until a human approves it.
+model AgentAction {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agent       String // ROSTER | PAYROLL_CHECK | ONBOARDING | HR_HELPDESK
+  summary     String
+  payload     Json
+  locationId  String?
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED | DONE
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([companyId, status])
+}
+
+model AiLog {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  question  String
+  answer    String
+  provider  String // anthropic | rules
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// Persistent rate-limit buckets for public API endpoints.
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
