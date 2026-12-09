@@ -1,7 +1,20 @@
+
 "use client";
 
-import { useState } from "react";
-import { Building2, Check, KeyRound, MapPin, Plug, Shield } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Building2,
+  Check,
+  KeyRound,
+  MapPin,
+  Plug,
+  Shield,
+  Pencil,
+  Plus,
+  Users,
+  CalendarDays,
+} from "lucide-react";
+
 import { brand } from "@/config/brand";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -13,93 +26,1054 @@ const tabs = [
   { id: "roles", label: "Roles & access" },
   { id: "integrations", label: "Integrations" },
 ] as const;
+
 type TabId = (typeof tabs)[number]["id"];
 
-const branches = [
-  { name: "Gulberg", city: "Lahore", staff: 42, radius: 200 },
-  { name: "DHA Phase 6", city: "Lahore", staff: 38, radius: 200 },
-  { name: "Johar Town", city: "Lahore", staff: 35, radius: 150 },
-  { name: "Bahria Town", city: "Lahore", staff: 31, radius: 250 },
+type CompanyProfile = {
+  id: string;
+  name: string;
+  industry: string | null;
+  country: string;
+  timezone: string;
+  currency: string;
+  plan: string;
+  createdAt: string;
+};
+
+type Branch = {
+  id: string;
+  name: string;
+  city: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  radiusM: number;
+  createdAt: string;
+  _count: {
+    employees: number;
+    shifts: number;
+  };
+};
+
+type BranchForm = {
+  name: string;
+  city: string;
+  address: string;
+  radiusM: string;
+  latitude: string;
+  longitude: string;
+};
+
+type CompanyMember = {
+  id: string;
+  role: "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE";
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    name: string | null;
+    email: string;
+    isActive: boolean;
+    emailVerifiedAt: string | null;
+    lastLoginAt: string | null;
+  };
+};
+
+const emptyBranchForm: BranchForm = {
+  name: "",
+  city: "",
+  address: "",
+  radiusM: "150",
+  latitude: "",
+  longitude: "",
+};
+
+const perms = [
+  "View own shifts & payslips",
+  "Approve leave",
+  "Edit rosters",
+  "See salaries",
+  "Run payroll",
+  "Manage billing & roles",
 ];
-const perms = ["View own shifts & payslips", "Approve leave", "Edit rosters", "See salaries", "Run payroll", "Manage billing & roles"];
+
 const matrix: Record<string, boolean[]> = {
   Employee: [true, false, false, false, false, false],
   Manager: [true, true, true, false, false, false],
   Admin: [true, true, true, true, true, false],
   Owner: [true, true, true, true, true, true],
 };
+
 const integrations = [
-  { name: "WhatsApp Business", desc: "Briefs, reminders and approvals", connected: true },
-  { name: "ZKTeco biometric", desc: "Sync existing attendance machines", connected: false },
-  { name: "Google Workspace", desc: "Single sign-on and calendars", connected: false },
-  { name: "QuickBooks / Odoo", desc: "Payroll journal export", connected: false },
-  { name: "POS (sales data)", desc: "Labour-to-sales analytics", connected: false },
-  { name: "Bank salary files", desc: "Bank & wallet payout exports", connected: true },
+  { name: "WhatsApp Business", desc: "Briefs, reminders and approvals" },
+  { name: "ZKTeco biometric", desc: "Sync existing attendance machines" },
+  { name: "Google Workspace", desc: "Single sign-on and calendars" },
+  { name: "QuickBooks / Odoo", desc: "Payroll journal export" },
+  { name: "POS (sales data)", desc: "Labour-to-sales analytics" },
+  { name: "Bank salary files", desc: "Bank & wallet payout exports" },
 ];
 
-export function SettingsView() {
+export function SettingsView({
+  canManage,
+  isOwner,
+}: {
+  canManage: boolean;
+  isOwner: boolean;
+
+}) {
   const toast = useToast();
+
   const [tab, setTab] = useState<TabId>("company");
+
+  const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [branchSaving, setBranchSaving] = useState(false);
+  const [branchError, setBranchError] = useState("");
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+  const [branchForm, setBranchForm] =
+    useState<BranchForm>(emptyBranchForm);
+  const [showBranchForm, setShowBranchForm] = useState(false);
+
+  const [members, setMembers] = useState<CompanyMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState("");
+  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCompany() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch("/api/v1/settings/company");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result?.error || "Could not load company settings.");
+        }
+
+        if (!cancelled) {
+          setProfile(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load company settings.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadCompany();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
+  useEffect(() => {
+    if (tab !== "branches") return;
+
+    let cancelled = false;
+
+    async function loadBranches() {
+      try {
+        setBranchesLoading(true);
+        setBranchError("");
+
+        const response = await fetch("/api/v1/settings/branches");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result?.error || "Could not load branches.");
+        }
+
+        if (!cancelled) {
+          setBranches(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setBranchError(
+            err instanceof Error ? err.message : "Could not load branches.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setBranchesLoading(false);
+        }
+      }
+    }
+
+    loadBranches();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== "roles") return;
+
+    let cancelled = false;
+
+    async function loadMembers() {
+      try {
+        setMembersLoading(true);
+        setMembersError("");
+
+        const response = await fetch("/api/v1/settings/members");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result?.error || "Could not load company members.");
+        }
+
+        if (!cancelled) {
+          setMembers(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setMembersError(
+            err instanceof Error ? err.message : "Could not load company members.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setMembersLoading(false);
+        }
+      }
+    }
+
+    loadMembers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
+
+  function updateField<K extends keyof CompanyProfile>(
+    key: K,
+    value: CompanyProfile[K],
+  ) {
+    setProfile((current) =>
+      current ? { ...current, [key]: value } : current,
+    );
+  }
+
+  async function saveCompany(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!profile || !canManage || saving) return;
+
+    try {
+      setSaving(true);
+      setError("");
+
+      const response = await fetch("/api/v1/settings/company", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: profile.name,
+          industry: profile.industry,
+          country: profile.country,
+          timezone: profile.timezone,
+          currency: profile.currency,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not save company settings.");
+      }
+
+      setProfile(result);
+      toast("Company settings saved successfully.");
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Could not save company settings.";
+
+      setError(message);
+      toast(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function updateBranchField<K extends keyof BranchForm>(
+    key: K,
+    value: BranchForm[K],
+  ) {
+    setBranchForm((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  }
+
+  function startCreateBranch() {
+    setEditingBranchId(null);
+    setBranchForm(emptyBranchForm);
+    setBranchError("");
+    setShowBranchForm(true);
+  }
+
+  function startEditBranch(branch: Branch) {
+    setEditingBranchId(branch.id);
+    setBranchForm({
+      name: branch.name,
+      city: branch.city ?? "",
+      address: branch.address ?? "",
+      radiusM: String(branch.radiusM),
+      latitude: branch.latitude === null ? "" : String(branch.latitude),
+      longitude: branch.longitude === null ? "" : String(branch.longitude),
+    });
+    setBranchError("");
+    setShowBranchForm(true);
+  }
+
+  function cancelBranchForm() {
+    setShowBranchForm(false);
+    setEditingBranchId(null);
+    setBranchForm(emptyBranchForm);
+    setBranchError("");
+  }
+
+  async function saveBranch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!canManage || branchSaving) return;
+
+    const radiusM = Number(branchForm.radiusM);
+    const latitude =
+      branchForm.latitude.trim() === ""
+        ? null
+        : Number(branchForm.latitude);
+    const longitude =
+      branchForm.longitude.trim() === ""
+        ? null
+        : Number(branchForm.longitude);
+
+    if (!Number.isInteger(radiusM) || radiusM < 50 || radiusM > 5000) {
+      setBranchError("Geofence radius must be between 50 and 5000 metres.");
+      return;
+    }
+
+    if (
+      (latitude !== null && !Number.isFinite(latitude)) ||
+      (longitude !== null && !Number.isFinite(longitude))
+    ) {
+      setBranchError("Enter valid GPS coordinates.");
+      return;
+    }
+
+    if (
+      (latitude === null) !== (longitude === null) ||
+      (latitude !== null && (latitude < -90 || latitude > 90)) ||
+      (longitude !== null && (longitude < -180 || longitude > 180))
+    ) {
+      setBranchError(
+        "Enter both valid latitude and longitude values, or leave both empty.",
+      );
+      return;
+    }
+
+    const payload = {
+      name: branchForm.name.trim(),
+      city: branchForm.city.trim() || null,
+      address: branchForm.address.trim() || null,
+      radiusM,
+      latitude,
+      longitude,
+    };
+
+    try {
+      setBranchSaving(true);
+      setBranchError("");
+
+      const isEditing = Boolean(editingBranchId);
+
+      const response = await fetch(
+        isEditing
+          ? `/api/v1/settings/branches/${editingBranchId}`
+          : "/api/v1/settings/branches",
+        {
+          method: isEditing ? "PATCH" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error ||
+          (isEditing ? "Could not update branch." : "Could not create branch."),
+        );
+      }
+
+      if (isEditing) {
+        setBranches((current) =>
+          current.map((branch) =>
+            branch.id === result.id ? result : branch,
+          ),
+        );
+      } else {
+        setBranches((current) => [...current, result]);
+      }
+
+      toast(isEditing ? "Branch updated successfully." : "Branch created successfully.");
+      cancelBranchForm();
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not save branch.";
+
+      setBranchError(message);
+      toast(message);
+    } finally {
+      setBranchSaving(false);
+    }
+  }
+
+  async function updateMemberRole(memberId: string, role: string) {
+    if (!isOwner || updatingMemberId) return;
+
+    const previousMembers = members;
+
+    try {
+      setUpdatingMemberId(memberId);
+
+      const response = await fetch(`/api/v1/settings/members/${memberId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ role }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not update member role.");
+      }
+
+      setMembers((current) =>
+        current.map((member) =>
+          member.id === memberId
+            ? { ...member, role: result.role }
+            : member,
+        ),
+      );
+
+      toast("Member role updated successfully.");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not update member role.";
+
+      setMembers(previousMembers);
+      toast(message);
+    } finally {
+      setUpdatingMemberId(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
+
       {tab === "company" && (
-        <GlassCard title="Company profile" icon={<Building2 size={15} />} delay={60}>
-          <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); toast("Company settings saved"); }}>
-            <Field label="Company name"><Input defaultValue="Al-Noor Foods (Demo)" /></Field>
-            <Field label="Industry"><Select defaultValue="Restaurants">{["Restaurants", "Retail", "Factory / Textile", "School", "Clinic", "BPO", "Security"].map((i) => <option key={i}>{i}</option>)}</Select></Field>
-            <Field label="Province (for labour rules)"><Select defaultValue="Punjab">{["Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan", "Islamabad Capital Territory"].map((p) => <option key={p}>{p}</option>)}</Select></Field>
-            <Field label="Time zone"><Input defaultValue="Asia/Karachi" /></Field>
-            <Field label="Currency"><Input defaultValue="PKR" /></Field>
-            <Field label="Language"><Select defaultValue="English">{["English", "Urdu"].map((l) => <option key={l}>{l}</option>)}</Select></Field>
-            <div className="md:col-span-2"><Button variant="gold" type="submit">Save changes</Button></div>
-          </form>
-        </GlassCard>
-      )}
-      {tab === "branches" && (
-        <GlassCard title="Branches & geofences" icon={<MapPin size={15} />} delay={60} action={<Button variant="gold" className="px-3 py-1.5 text-xs" onClick={() => toast("Add-branch form with map pin: phase 1")}>Add branch</Button>}>
-          <div className="grid gap-3 md:grid-cols-2">
-            {branches.map((b) => (
-              <div key={b.name} className="glass-inset rounded-2xl p-4">
-                <div className="flex items-center justify-between"><b>{b.name}</b><Badge>{b.city}</Badge></div>
-                <p className="mt-1 text-xs text-white/55">{b.staff} staff · clock-in radius {b.radius} m</p>
-                <div className="mt-3 grid h-24 place-items-center rounded-xl border border-dashed border-white/15 text-xs text-white/40">Map preview</div>
+        <GlassCard
+          title="Company profile"
+          icon={<Building2 size={15} />}
+          delay={60}
+        >
+          {loading ? (
+            <p className="py-6 text-sm text-white/55">
+              Loading company profile...
+            </p>
+          ) : error && !profile ? (
+            <div className="space-y-3">
+              <p className="text-sm text-red-300">{error}</p>
+              <Button
+                variant="glass"
+                onClick={() => window.location.reload()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : profile ? (
+            <form
+              className="grid gap-3 md:grid-cols-2"
+              onSubmit={saveCompany}
+            >
+              <Field label="Company name">
+                <Input
+                  value={profile.name}
+                  onChange={(e) => updateField("name", e.target.value)}
+                  disabled={!canManage || saving}
+                  required
+                  maxLength={120}
+                />
+              </Field>
+
+              <Field label="Industry">
+                <Select
+                  value={profile.industry ?? ""}
+                  onChange={(e) =>
+                    updateField("industry", e.target.value || null)
+                  }
+                  disabled={!canManage || saving}
+                >
+                  <option value="">Select industry</option>
+                  {[
+                    "Restaurants",
+                    "Retail",
+                    "Factory / Textile",
+                    "School",
+                    "Clinic",
+                    "BPO",
+                    "Security",
+                  ].map((industry) => (
+                    <option key={industry} value={industry}>
+                      {industry}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Country">
+                <Input
+                  value={profile.country}
+                  onChange={(e) => updateField("country", e.target.value)}
+                  disabled={!canManage || saving}
+                  required
+                  maxLength={80}
+                />
+              </Field>
+
+              <Field label="Time zone">
+                <Input
+                  value={profile.timezone}
+                  onChange={(e) => updateField("timezone", e.target.value)}
+                  disabled={!canManage || saving}
+                  required
+                />
+              </Field>
+
+              <Field label="Currency">
+                <Input
+                  value={profile.currency}
+                  onChange={(e) =>
+                    updateField("currency", e.target.value.toUpperCase())
+                  }
+                  disabled={!canManage || saving}
+                  required
+                  maxLength={3}
+                />
+              </Field>
+
+              <div className="md:col-span-2">
+                <p className="text-xs text-white/45">
+                  Subscription plan: {profile.plan}
+                </p>
               </div>
-            ))}
-          </div>
+
+              {error && (
+                <p className="md:col-span-2 text-sm text-red-300">
+                  {error}
+                </p>
+              )}
+
+              {canManage ? (
+                <div className="md:col-span-2">
+                  <Button
+                    variant="gold"
+                    type="submit"
+                    disabled={saving}
+                  >
+                    {saving ? "Saving..." : "Save changes"}
+                  </Button>
+                </div>
+              ) : (
+                <p className="md:col-span-2 text-xs text-white/50">
+                  Only company owners and administrators can edit company
+                  profile settings.
+                </p>
+              )}
+            </form>
+          ) : null}
         </GlassCard>
       )}
-      {tab === "roles" && (
-        <GlassCard title="Roles & access" icon={<Shield size={15} />} delay={60}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead><tr className="text-left text-xs text-white/45"><th className="px-3 pb-2 font-medium">Permission</th>{Object.keys(matrix).map((r) => <th key={r} className="px-3 pb-2 text-center font-medium">{r}</th>)}</tr></thead>
-              <tbody>
-                {perms.map((p, i) => (
-                  <tr key={p} className="border-t border-white/[0.06]">
-                    <td className="px-3 py-2.5">{p}</td>
-                    {Object.entries(matrix).map(([r, v]) => (
-                      <td key={r} className="px-3 py-2.5 text-center">{v[i] ? <Check size={16} className="mx-auto text-gold-300" /> : <span className="text-white/20">—</span>}</td>
-                    ))}
-                  </tr>
+
+      {tab === "branches" && (
+        <GlassCard
+          title="Branches & geofences"
+          icon={<MapPin size={15} />}
+          delay={60}
+        >
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm text-white/75">
+                  Manage your company locations and attendance geofence settings.
+                </p>
+                <p className="mt-1 text-xs text-white/40">
+                  {branches.length} branch{branches.length === 1 ? "" : "es"} registered
+                </p>
+              </div>
+
+              {canManage && (
+                <Button
+                  variant="gold"
+                  type="button"
+                  onClick={startCreateBranch}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Plus size={15} />
+                    Add branch
+                  </span>
+                </Button>
+              )}
+            </div>
+
+            {branchError && !showBranchForm && (
+              <div className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-300">
+                {branchError}
+              </div>
+            )}
+
+            {showBranchForm && (
+              <form
+                onSubmit={saveBranch}
+                className="space-y-4 rounded-xl border border-white/10 bg-white/[0.03] p-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-medium text-white">
+                    {editingBranchId ? "Edit branch" : "Create branch"}
+                  </h3>
+                  <Badge>{editingBranchId ? "Editing" : "New branch"}</Badge>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Field label="Branch name">
+                    <Input
+                      value={branchForm.name}
+                      onChange={(e) =>
+                        updateBranchField("name", e.target.value)
+                      }
+                      placeholder="e.g. Gulberg"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      disabled={branchSaving}
+                    />
+                  </Field>
+
+                  <Field label="City">
+                    <Input
+                      value={branchForm.city}
+                      onChange={(e) =>
+                        updateBranchField("city", e.target.value)
+                      }
+                      placeholder="e.g. Lahore"
+                      maxLength={100}
+                      disabled={branchSaving}
+                    />
+                  </Field>
+
+                  <div className="md:col-span-2">
+                    <Field label="Address">
+                      <Input
+                        value={branchForm.address}
+                        onChange={(e) =>
+                          updateBranchField("address", e.target.value)
+                        }
+                        placeholder="Street, area, building..."
+                        maxLength={250}
+                        disabled={branchSaving}
+                      />
+                    </Field>
+                  </div>
+
+                  <Field label="Geofence radius (metres)">
+                    <Input
+                      type="number"
+                      min={50}
+                      max={5000}
+                      step={1}
+                      value={branchForm.radiusM}
+                      onChange={(e) =>
+                        updateBranchField("radiusM", e.target.value)
+                      }
+                      required
+                      disabled={branchSaving}
+                    />
+                  </Field>
+
+                  <div className="md:col-span-2">
+                    <p className="mb-2 text-xs font-medium text-white/60">
+                      GPS coordinates (optional)
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Latitude">
+                        <Input
+                          type="number"
+                          step="any"
+                          min={-90}
+                          max={90}
+                          value={branchForm.latitude}
+                          onChange={(e) =>
+                            updateBranchField("latitude", e.target.value)
+                          }
+                          placeholder="31.5204"
+                          disabled={branchSaving}
+                        />
+                      </Field>
+
+                      <Field label="Longitude">
+                        <Input
+                          type="number"
+                          step="any"
+                          min={-180}
+                          max={180}
+                          value={branchForm.longitude}
+                          onChange={(e) =>
+                            updateBranchField("longitude", e.target.value)
+                          }
+                          placeholder="74.3587"
+                          disabled={branchSaving}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-xs text-white/40">
+                  Radius must be between 50 and 5000 metres. GPS coordinates
+                  must be entered together.
+                </p>
+
+                {branchError && (
+                  <p className="text-sm text-red-300">{branchError}</p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="gold"
+                    type="submit"
+                    disabled={branchSaving}
+                  >
+                    {branchSaving
+                      ? "Saving..."
+                      : editingBranchId
+                        ? "Save branch"
+                        : "Create branch"}
+                  </Button>
+
+                  <Button
+                    variant="glass"
+                    type="button"
+                    onClick={cancelBranchForm}
+                    disabled={branchSaving}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {branchesLoading ? (
+              <p className="py-8 text-center text-sm text-white/50">
+                Loading branches...
+              </p>
+            ) : branches.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
+                <MapPin size={25} className="mx-auto text-white/30" />
+                <p className="mt-3 text-sm text-white/60">
+                  No branches have been created yet.
+                </p>
+                {canManage && (
+                  <p className="mt-1 text-xs text-white/35">
+                    Use Add branch to register your first location.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {branches.map((branch) => (
+                  <div
+                    key={branch.id}
+                    className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="rounded-lg bg-gold-400/10 p-2 text-gold-300">
+                          <MapPin size={18} />
+                        </div>
+
+                        <div className="min-w-0">
+                          <h3 className="font-medium text-white">
+                            {branch.name}
+                          </h3>
+                          <p className="mt-1 text-xs text-white/50">
+                            {[branch.city, branch.address]
+                              .filter(Boolean)
+                              .join(" · ") || "No address provided"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {canManage && (
+                        <Button
+                          variant="glass"
+                          type="button"
+                          onClick={() => startEditBranch(branch)}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Pencil size={13} />
+                            Edit
+                          </span>
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <div className="rounded-lg bg-white/[0.035] p-3">
+                        <div className="flex items-center gap-2 text-xs text-white/45">
+                          <Users size={13} />
+                          Employees
+                        </div>
+                        <p className="mt-1 text-lg font-semibold text-white">
+                          {branch._count.employees}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg bg-white/[0.035] p-3">
+                        <div className="flex items-center gap-2 text-xs text-white/45">
+                          <CalendarDays size={13} />
+                          Shifts
+                        </div>
+                        <p className="mt-1 text-lg font-semibold text-white">
+                          {branch._count.shifts}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                      <span className="text-xs text-white/50">
+                        Geofence radius
+                      </span>
+                      <Badge>{branch.radiusM} metres</Badge>
+                    </div>
+
+                    {branch.latitude !== null &&
+                      branch.longitude !== null && (
+                        <p className="mt-2 text-xs text-white/35">
+                          GPS: {branch.latitude}, {branch.longitude}
+                        </p>
+                      )}
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            )}
+
+            {!canManage && (
+              <p className="text-xs text-white/40">
+                Only company owners and administrators can create or edit
+                branches.
+              </p>
+            )}
+
+            <p className="text-xs text-white/35">
+              Geofence radius is currently a stored branch setting. GPS
+              distance enforcement during clock-in has not yet been enabled.
+            </p>
           </div>
-          <p className="mt-3 flex items-center gap-2 text-xs text-white/45"><KeyRound size={13} /> 2FA / OTP and SSO for Enterprise are on the roadmap.</p>
         </GlassCard>
       )}
+
+
+      {tab === "roles" && (
+        <GlassCard
+          title="Roles & access"
+          icon={<Shield size={15} />}
+          delay={60}
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm text-white/65">
+                Manage roles assigned to members of this organization.
+              </p>
+              <p className="mt-1 text-xs text-white/40">
+                Role changes apply to this organization only.
+              </p>
+            </div>
+
+            {membersLoading ? (
+              <p className="py-8 text-center text-sm text-white/50">
+                Loading company members...
+              </p>
+            ) : membersError ? (
+              <div className="space-y-3 rounded-xl border border-red-400/15 bg-red-400/5 p-4">
+                <p className="text-sm text-red-300">{membersError}</p>
+                <Button
+                  variant="glass"
+                  onClick={() => setTab("company")}
+                >
+                  Close
+                </Button>
+              </div>
+            ) : members.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
+                <Users size={25} className="mx-auto text-white/30" />
+                <p className="mt-3 text-sm text-white/60">
+                  No organization members found.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {members.map((member) => {
+                  const displayName =
+                    member.user.name?.trim() || member.user.email;
+
+                  const accountActive = member.user.isActive;
+                  const membershipActive = member.isActive;
+
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-col gap-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 md:flex-row md:items-center md:justify-between"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-gold-400/10 text-sm font-semibold text-gold-300">
+                          {displayName.charAt(0).toUpperCase()}
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-white">
+                            {displayName}
+                          </p>
+                          <p className="truncate text-xs text-white/45">
+                            {member.user.email}
+                          </p>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Badge>
+                              {membershipActive
+                                ? "Membership active"
+                                : "Membership inactive"}
+                            </Badge>
+                            <Badge>
+                              {accountActive
+                                ? "Account active"
+                                : "Account disabled"}
+                            </Badge>
+                            {!member.user.emailVerifiedAt && (
+                              <Badge>Email unverified</Badge>
+                            )}
+                          </div>
+
+                          <p className="mt-2 text-xs text-white/35">
+                            Last login:{" "}
+                            {member.user.lastLoginAt
+                              ? new Date(member.user.lastLoginAt).toLocaleString()
+                              : "Never"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="w-full shrink-0 md:w-48">
+                        <Field label="Organization role">
+                          {isOwner && member.role !== "OWNER" && membershipActive ? (
+                            <Select
+                              value={member.role}
+                              disabled={updatingMemberId === member.id}
+                              onChange={(event) =>
+                                updateMemberRole(member.id, event.target.value)
+                              }
+                            >
+                              <option value="EMPLOYEE">Employee</option>
+                              <option value="MANAGER">Manager</option>
+                              <option value="ADMIN">Admin</option>
+                            </Select>
+                          ) : (
+                            <div className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/75">
+                              {member.role}
+                              {member.role === "OWNER" && (
+                                <span className="ml-2 text-xs text-gold-300">
+                                  Protected
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </Field>
+                        {updatingMemberId === member.id && (
+                          <p className="mt-1 text-xs text-white/40">
+                            Updating role...
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {!isOwner && (
+              <p className="text-xs text-white/40">
+                Only the company owner can change organization member roles.
+              </p>
+            )}
+
+            <p className="flex items-center gap-2 text-xs text-white/40">
+              <KeyRound size={13} />
+              2FA / OTP and SSO for Enterprise are on the roadmap.
+            </p>
+          </div>
+        </GlassCard>
+      )}
+
+
       {tab === "integrations" && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {integrations.map((i, n) => (
-            <GlassCard key={i.name} delay={60 + n * 60} title={i.name} icon={<Plug size={15} />} action={i.connected ? <Badge tone="green">connected</Badge> : undefined}>
-              <p className="text-sm text-white/60">{i.desc}</p>
-              <Button variant={i.connected ? "glass" : "gold"} className="mt-3 px-3 py-1.5 text-xs" onClick={() => toast(i.connected ? `${i.name} settings` : `${i.name} connection arrives in phase 3`)}>{i.connected ? "Manage" : "Connect"}</Button>
+          {integrations.map((integration, index) => (
+            <GlassCard
+              key={integration.name}
+              delay={60 + index * 60}
+              title={integration.name}
+              icon={<Plug size={15} />}
+            >
+              <p className="text-sm text-white/60">{integration.desc}</p>
+              <Badge>Not configured</Badge>
             </GlassCard>
           ))}
         </div>
       )}
-      <p className="text-center text-xs text-white/35">{brand.product} · {brand.company}</p>
+
+      <p className="text-center text-xs text-white/35">
+        {brand.product} · {brand.company}
+      </p>
     </div>
   );
 }
