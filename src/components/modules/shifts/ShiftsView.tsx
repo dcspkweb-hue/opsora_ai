@@ -22,11 +22,12 @@ const tabs = [
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
 
-export function ShiftsView({ data }: { data: ShiftsBoard }) {
+export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSelfClockIn: boolean; }) {
   const toast = useToast();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [assigningShiftId, setAssigningShiftId] = useState<string | null>(null);
+  const [attendanceSaving, setAttendanceSaving] = useState(false);
   const [tab, setTab] = useState<TabId>("roster");
   const [branch, setBranch] = useState("All branches");
   const [shifts, setShifts] = useState<RosterShift[]>(data.shifts);
@@ -84,6 +85,39 @@ export function ShiftsView({ data }: { data: ShiftsBoard }) {
       );
     } finally {
       setAssigningShiftId(null);
+    }
+  };
+
+  const handleAttendanceAction = async () => {
+    if (attendanceSaving || !canSelfClockIn) return;
+
+    setAttendanceSaving(true);
+
+    const action = data.myAttendance ? "clock-out" : "clock-in";
+
+    try {
+      const response = await fetch(`/api/v1/attendance/${action}`, {
+        method: "POST",
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error || `Could not ${action === "clock-in" ? "clock in" : "clock out"}.`,
+        );
+      }
+
+      toast(action === "clock-in" ? "You are clocked in." : "You are clocked out.");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Attendance action failed.",
+      );
+    } finally {
+      setAttendanceSaving(false);
     }
   };
 
@@ -311,34 +345,97 @@ export function ShiftsView({ data }: { data: ShiftsBoard }) {
       )}
 
       {tab === "attendance" && (
-        <GlassCard title="Clocked in today" icon={<Fingerprint size={15} />} delay={100} action={<Badge tone="gold">live</Badge>}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="text-left text-xs text-white/45">
-                  {["Employee", "Branch", "Clock in", "Method", "Status"].map((h) => (
-                    <th key={h} className="px-3 pb-2 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.live.map((l) => (
-                  <tr key={l.id} className="border-t border-white/[0.06]">
-                    <td className="px-3 py-3"><span className="flex items-center gap-2.5"><Avatar name={l.name} size={30} /> {l.name}</span></td>
-                    <td className="px-3 py-3 text-white/70">{l.branch}</td>
-                    <td className="px-3 py-3 tabular-nums">{l.time ?? "—"}</td>
-                    <td className="px-3 py-3 text-white/70">{l.method ?? "—"}</td>
-                    <td className="px-3 py-3">
-                      <Badge tone={l.status === "on-time" ? "green" : l.status === "late" ? "red" : l.status === "missing" ? "gold" : "navy"}>
-                        {l.status === "late" ? `late ${l.minutesLate}m` : l.status.replace("-", " ")}
-                      </Badge>
-                    </td>
+        <div className="space-y-4">
+          <GlassCard title="My attendance" icon={<Fingerprint size={15} />} delay={70}>
+            {canSelfClockIn ? (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  {data.myAttendance ? (
+                    <>
+                      <Badge tone="green">Currently clocked in</Badge>
+                      <p className="mt-2 text-sm text-white/70">
+                        Clock-in time:{" "}
+                        <span className="font-semibold text-white tabular-nums">
+                          {data.myAttendance.clockIn}
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <Badge tone="navy">Not clocked in</Badge>
+                      <p className="mt-2 text-sm text-white/60">
+                        Start your attendance record for today.
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                <Button
+                  variant="gold"
+                  disabled={attendanceSaving}
+                  onClick={handleAttendanceAction}
+                >
+                  {attendanceSaving
+                    ? "Please wait..."
+                    : data.myAttendance
+                      ? "Clock out"
+                      : "Clock in"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-white/60">
+                Your account is not linked to an employee profile. Contact your administrator to enable self attendance.
+              </p>
+            )}
+          </GlassCard>
+
+          <GlassCard
+            title="Today's attendance"
+            icon={<Fingerprint size={15} />}
+            delay={100}
+            action={<Badge tone="gold">live</Badge>}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-white/45">
+                    {["Employee", "Branch", "Clock in", "Method", "Status"].map((h) => (
+                      <th key={h} className="px-3 pb-2 font-medium">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
+                </thead>
+                <tbody>
+                  {data.live.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-white/50">
+                        No attendance records for today.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.live.map((l) => (
+                      <tr key={l.id} className="border-t border-white/[0.06]">
+                        <td className="px-3 py-3">
+                          <span className="flex items-center gap-2.5">
+                            <Avatar name={l.name} size={30} />
+                            {l.name}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-white/70">{l.branch}</td>
+                        <td className="px-3 py-3 tabular-nums">{l.time ?? "—"}</td>
+                        <td className="px-3 py-3 text-white/70">{l.method ?? "—"}</td>
+                        <td className="px-3 py-3">
+                          <Badge tone={l.status === "on-time" ? "green" : l.status === "late" ? "red" : l.status === "missing" ? "gold" : "navy"}>
+                            {l.status === "late" ? `late ${l.minutesLate}m` : l.status.replace("-", " ")}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
+        </div>
       )}
 
       {tab === "open" && (

@@ -71,7 +71,10 @@ export default async function ShiftsPage() {
         subtitle="Build, publish and fill shifts in minutes. Know who is actually on site."
       />
 
-      <ShiftsView data={data} />
+      <ShiftsView
+        data={data}
+        canSelfClockIn={Boolean(session.employeeId)}
+      />
     </>
   );
 }

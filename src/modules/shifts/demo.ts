@@ -79,6 +79,7 @@ export const shiftsDemo: ShiftsBoard = {
     { id: "l4", name: "Rabia Ahmed", branch: "Johar Town", time: null, method: null, status: "missing" },
     { id: "l5", name: "Hamza Javed", branch: "DHA Phase 6", time: "09:55", method: "Kiosk", status: "on-break" },
   ],
+  myAttendance: null,
   swaps: [
     { id: "w1", from: "Ayesha Mirza", to: "Fatima Javed", shift: "Sun 6 · 16:00–00:00", reason: "Family event" },
     { id: "w2", from: "Bilal Aslam", to: "Usman Tariq", shift: "Thu 10 · 10:00–18:00", reason: "University exam" },

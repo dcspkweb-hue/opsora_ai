@@ -8,6 +8,7 @@ import type {
   RosterShift,
   ShiftsBoard,
   ShiftKind,
+  LiveClock,
 } from "./types";
 
 export const shiftInput = z.object({
@@ -226,6 +227,85 @@ export async function getShiftsBoard(
     timeZone: "UTC",
   }).format(lastDate)}`;
 
+  // Today's attendance in Pakistan time
+  const todayKey = getPakistanDateKey(new Date());
+  const [year, month, day] = todayKey.split("-").map(Number);
+
+  const todayStart = new Date(
+    Date.UTC(year, month - 1, day, -5),
+  );
+
+  const tomorrowStart = new Date(
+    todayStart.getTime() + 86400000,
+  );
+
+  const attendanceRecords = await db.attendance.findMany({
+    where: {
+      companyId,
+      clockIn: {
+        gte: todayStart,
+        lt: tomorrowStart,
+      },
+      ...(role === "MANAGER"
+        ? { employee: { locationId: { in: allowedLocationIds ?? [] } } }
+        : {}),
+      ...(role === "EMPLOYEE"
+        ? { employeeId: employeeId ?? "__no_employee__" }
+        : {}),
+    },
+    include: {
+      employee: {
+        select: {
+          firstName: true,
+          lastName: true,
+          location: {
+            select: { name: true },
+          },
+        },
+      },
+    },
+    orderBy: { clockIn: "desc" },
+  });
+
+  const live: LiveClock[] = attendanceRecords.map((record) => ({
+    id: record.id,
+    name: `${record.employee.firstName} ${record.employee.lastName}`.trim(),
+    branch: record.employee.location?.name ?? "Not assigned",
+    time: getPakistanTime(record.clockIn),
+    method:
+      record.source === "biometric"
+        ? "Biometric"
+        : record.source === "kiosk"
+          ? "Kiosk"
+          : record.source === "mobile"
+            ? "GPS"
+            : "Web",
+    status: record.minutesLate > 0 ? "late" : "on-time",
+    minutesLate: record.minutesLate,
+  }));
+
+  const myAttendanceRecord = employeeId
+    ? await db.attendance.findFirst({
+      where: {
+        companyId,
+        employeeId,
+        clockOut: null,
+      },
+      orderBy: { clockIn: "desc" },
+      select: {
+        id: true,
+        clockIn: true,
+      },
+    })
+    : null;
+
+  const myAttendance = myAttendanceRecord
+    ? {
+      id: myAttendanceRecord.id,
+      clockIn: getPakistanTime(myAttendanceRecord.clockIn),
+    }
+    : null;
+
   return {
     weekLabel,
     weekStart: dayKeys[0],
@@ -237,7 +317,8 @@ export async function getShiftsBoard(
     })),
     employees: rosterEmployees,
     shifts,
-    live: [],
+    live,
+    myAttendance,
     swaps: [],
     kpis: {
       scheduledHours: Math.round(scheduledHours),
@@ -545,3 +626,180 @@ export async function assignShift(
     },
   });
 }
+
+
+function isPrismaUniqueError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
+}
+
+export async function clockInEmployee(
+  companyId: string,
+  employeeId: string | null,
+) {
+  if (!employeeId) {
+    throw new ApiError(
+      403,
+      "Your account is not linked to an employee profile. Contact your administrator.",
+    );
+  }
+
+  const employee = await db.employee.findFirst({
+    where: {
+      id: employeeId,
+      companyId,
+    },
+    select: { id: true },
+  });
+
+  if (!employee) {
+    throw new ApiError(403, "Your employee profile is not available.");
+  }
+
+  const now = new Date();
+
+  const existing = await db.attendance.findFirst({
+    where: {
+      companyId,
+      employeeId,
+      clockOut: null,
+    },
+    select: { id: true },
+  });
+
+  if (existing) {
+    throw new ApiError(
+      409,
+      "You are already clocked in. Please clock out first.",
+    );
+  }
+
+  // Attach the currently active assigned shift, if one exists.
+  const activeShift = await db.shift.findFirst({
+    where: {
+      companyId,
+      employeeId,
+      status: { not: "CANCELLED" },
+      startsAt: { lte: now },
+      endsAt: { gt: now },
+    },
+    orderBy: { startsAt: "desc" },
+    select: {
+      id: true,
+      startsAt: true,
+    },
+  });
+
+  // Five-minute grace period.
+  const gracePeriodMs = 5 * 60 * 1000;
+  const minutesLate = activeShift
+    ? Math.max(
+      0,
+      Math.ceil(
+        (now.getTime() -
+          activeShift.startsAt.getTime() -
+          gracePeriodMs) /
+        60000,
+      ),
+    )
+    : 0;
+
+  try {
+    return await db.attendance.create({
+      data: {
+        companyId,
+        employeeId,
+        shiftId: activeShift?.id ?? null,
+        clockIn: now,
+        minutesLate,
+        source: "web",
+      },
+      select: {
+        id: true,
+        clockIn: true,
+        clockOut: true,
+        minutesLate: true,
+        shiftId: true,
+      },
+    });
+  } catch (error) {
+    if (isPrismaUniqueError(error)) {
+      throw new ApiError(
+        409,
+        "You are already clocked in. Please refresh the page.",
+      );
+    }
+
+    throw error;
+  }
+}
+
+export async function clockOutEmployee(
+  companyId: string,
+  employeeId: string | null,
+) {
+  if (!employeeId) {
+    throw new ApiError(
+      403,
+      "Your account is not linked to an employee profile.",
+    );
+  }
+
+  const attendance = await db.attendance.findFirst({
+    where: {
+      companyId,
+      employeeId,
+      clockOut: null,
+    },
+    orderBy: { clockIn: "desc" },
+    select: { id: true },
+  });
+
+  if (!attendance) {
+    throw new ApiError(
+      409,
+      "You are not currently clocked in.",
+    );
+  }
+
+  const now = new Date();
+
+  const updated = await db.attendance.updateMany({
+    where: {
+      id: attendance.id,
+      companyId,
+      employeeId,
+      clockOut: null,
+    },
+    data: {
+      clockOut: now,
+    },
+  });
+
+  if (updated.count === 0) {
+    throw new ApiError(
+      409,
+      "Your attendance was already clocked out. Please refresh.",
+    );
+  }
+
+  return db.attendance.findFirst({
+    where: {
+      id: attendance.id,
+      companyId,
+      employeeId,
+    },
+    select: {
+      id: true,
+      clockIn: true,
+      clockOut: true,
+      minutesLate: true,
+      shiftId: true,
+    },
+  });
+}
+
