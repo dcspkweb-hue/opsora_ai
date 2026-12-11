@@ -1,87 +1,454 @@
+
 "use client";
 
 import { useState } from "react";
-import { Award, HeartHandshake, Inbox, MessageSquarePlus, Sparkles, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Award,
+  HeartHandshake,
+  Inbox,
+  MessageSquarePlus,
+  Sparkles,
+  Target,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import type { FeedbackItem, GoalItem, ReviewType, TeamRating } from "@/modules/pulse/demo";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
-import { Avatar, Field, Input, Modal, Progress, Select, Stars, Stat, Tabs, Textarea, useToast } from "@/components/ui/kit";
+import {
+  Avatar,
+  Field,
+  Input,
+  Modal,
+  Progress,
+  Select,
+  Stars,
+  Stat,
+  Tabs,
+  Textarea,
+  useToast,
+} from "@/components/ui/kit";
 import { OverviewLine } from "@/components/charts/charts";
 import { cn } from "@/lib/utils";
 
+type PulseRole = "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE";
+
+type Recipient = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  jobTitle: string | null;
+};
+
+type GoalRecipient = Recipient;
+
+type PulseGoal = GoalItem & {
+  employeeId: string;
+  employeeName: string;
+};
 const tabs = [
   { id: "feedback", label: "Recent feedback" },
   { id: "team", label: "Team ratings" },
   { id: "goals", label: "Goals" },
 ] as const;
-type TabId = (typeof tabs)[number]["id"];
-const typeTone = { Manager: "navy", Peer: "navy", Self: "navy", Recognition: "gold" } as const;
 
-export function PulseView({ feedback: initial, team, goals: initialGoals, sentiment, people }: { feedback: FeedbackItem[]; team: TeamRating[]; goals: GoalItem[]; sentiment: number[]; people: string[] }) {
+type TabId = (typeof tabs)[number]["id"];
+
+const typeTone = {
+  Manager: "navy",
+  Peer: "navy",
+  Self: "navy",
+  Recognition: "gold",
+} as const;
+
+const defaultForm = {
+  to: "",
+  type: "Peer" as ReviewType,
+  rating: 5,
+  good: "",
+  better: "",
+  cycleId: "",
+};
+
+export function PulseView({
+  feedback,
+  team,
+  goals: initialGoals,
+  sentiment,
+  recipients,
+  goalRecipients,
+  pulseStats,
+  reviewCycles,
+  role,
+}: {
+  feedback: FeedbackItem[];
+  team: TeamRating[];
+  goals: PulseGoal[];
+  sentiment: number[];
+  recipients: Recipient[];
+  goalRecipients: GoalRecipient[];
+  pulseStats: {
+    averageRating: number | null;
+    reviewsDone: number;
+    recognitions: number;
+  } | null;
+  reviewCycles: {
+    id: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    reviewsCount: number | null;
+  }[];
+  role: PulseRole;
+}) {
   const toast = useToast();
+  const router = useRouter();
+
   const [tab, setTab] = useState<TabId>("feedback");
-  const [feedback, setFeedback] = useState(initial);
   const [goals, setGoals] = useState(initialGoals);
   const [newGoal, setNewGoal] = useState("");
+  const [goalEmployeeId, setGoalEmployeeId] = useState(
+    goalRecipients[0]?.id ?? "",
+  );
+  const [savingGoal, setSavingGoal] = useState(false);
+  const [goalProgress, setGoalProgress] = useState<Record<string, number>>({});
   const [giving, setGiving] = useState(false);
-  const [form, setForm] = useState<{ to: string; type: ReviewType; rating: number; good: string; better: string }>({ to: "", type: "Peer", rating: 5, good: "", better: "" });
+  const [saving, setSaving] = useState(false);
+  const [managingCycles, setManagingCycles] = useState(false);
+  const [savingCycle, setSavingCycle] = useState(false);
+  const [cycleName, setCycleName] = useState("");
+  const [cycleStart, setCycleStart] = useState("");
+  const [cycleEnd, setCycleEnd] = useState("");
+  const [form, setForm] = useState(defaultForm);
 
-  const give = () => {
-    setFeedback((f) => [{ id: `n${Date.now()}`, to: form.to, toRole: "", from: "Sana Malik", when: "Just now", type: form.type, rating: form.rating, good: form.good, better: form.better || undefined }, ...f]);
-    setGiving(false);
-    setForm({ to: "", type: "Peer", rating: 5, good: "", better: "" });
-    toast(form.type === "Recognition" ? "Shout-out posted to the recognition wall" : "Feedback sent");
+  const give = async () => {
+    if (!form.to || !form.good.trim()) return;
+
+    setSaving(true);
+
+    try {
+      const response = await fetch("/api/v1/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          revieweeId: form.to,
+          type: form.type.toUpperCase(),
+          rating: form.rating,
+          strengths: form.good.trim(),
+          improvements: form.better.trim() || undefined,
+          cycleId: form.cycleId || undefined,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to submit feedback");
+      }
+
+      setGiving(false);
+      setForm(defaultForm);
+
+      toast(
+        form.type === "Recognition"
+          ? "Recognition posted successfully"
+          : "Feedback submitted successfully",
+      );
+
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit feedback",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createCycle = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!cycleName.trim() || !cycleStart || !cycleEnd) {
+      toast("Please complete all review cycle fields");
+      return;
+    }
+
+    if (cycleEnd <= cycleStart) {
+      toast("End date must be after start date");
+      return;
+    }
+
+    setSavingCycle(true);
+
+    try {
+      const response = await fetch("/api/v1/review-cycles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cycleName.trim(),
+          startsAt: new Date(`${cycleStart}T00:00:00`).toISOString(),
+          endsAt: new Date(`${cycleEnd}T23:59:59`).toISOString(),
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to create review cycle");
+      }
+
+      setCycleName("");
+      setCycleStart("");
+      setCycleEnd("");
+      setManagingCycles(false);
+      toast("Review cycle created successfully");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Unable to create review cycle",
+      );
+    } finally {
+      setSavingCycle(false);
+    }
+  };
+
+  const addGoal = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!newGoal.trim() || !goalEmployeeId) {
+      toast("Please enter a goal and select an employee");
+      return;
+    }
+
+    setSavingGoal(true);
+
+    try {
+      const response = await fetch("/api/v1/goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: goalEmployeeId,
+          title: newGoal.trim(),
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to create goal");
+      }
+
+      setNewGoal("");
+      toast("Goal created successfully");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Unable to create goal",
+      );
+    } finally {
+      setSavingGoal(false);
+    }
+  };
+  const updateGoalProgress = async (goalId: string, progress: number) => {
+    setSavingGoal(true);
+
+    try {
+      const response = await fetch(`/api/v1/goals/${goalId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ progress }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to update goal progress");
+      }
+
+      toast("Goal progress updated");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Unable to update goal progress",
+      );
+    } finally {
+      setSavingGoal(false);
+    }
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <Tabs
+          tabs={role === "EMPLOYEE" ? tabs.filter((item) => item.id !== "team") : tabs}
+          value={tab}
+          onChange={setTab}
+        />
         <div className="flex gap-2">
-          <Button onClick={() => toast("Q1 review cycle scheduled · managers notified")}>Start review cycle</Button>
-          <Button variant="glass" className="!bg-white !text-navy-900" onClick={() => setGiving(true)}><MessageSquarePlus size={15} /> Give feedback</Button>
+          {(role === "OWNER" || role === "ADMIN") && (
+            <Button onClick={() => setManagingCycles(true)}>
+              Start review cycle
+            </Button>
+          )}
+          <Button
+            variant="glass"
+            className="!bg-white !text-navy-900"
+            onClick={() => setGiving(true)}
+          >
+            <MessageSquarePlus size={15} /> Give feedback
+          </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Average rating" value="4.2 ★" hint="this quarter" delay={50} />
-        <Stat label="Reviews done" value="33 / 40" hint="Q4 cycle" tone="gold" delay={100} />
-        <Stat label="Recognitions" value={58 + feedback.filter((f) => f.type === "Recognition").length - 1} hint="this month" tone="good" delay={150} />
-        <Stat label="Pulse score" value={sentiment.at(-1)} hint="▼ 3 pts" tone="bad" delay={200} />
-      </div>
+
+      {role !== "EMPLOYEE" && pulseStats && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Stat
+            label="Average rating"
+            value={
+              pulseStats.averageRating === null
+                ? "—"
+                : `${pulseStats.averageRating.toFixed(1)} ★`
+            }
+            hint="This quarter"
+            delay={50}
+          />
+
+          <Stat
+            label="Reviews received"
+            value={pulseStats.reviewsDone}
+            hint="This quarter"
+            tone="gold"
+            delay={100}
+          />
+
+          <Stat
+            label="Recognitions"
+            value={pulseStats.recognitions}
+            hint="This month"
+            tone="good"
+            delay={150}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 xl:col-span-8">
           {tab === "feedback" && (
             <div className="grid gap-4 md:grid-cols-2">
+              {feedback.length === 0 && (
+                <GlassCard className="md:col-span-2">
+                  <p className="text-sm text-white/60">
+                    No feedback available yet.
+                  </p>
+                </GlassCard>
+              )}
+
               {feedback.map((f, i) => (
-                <GlassCard key={f.id} delay={100 + i * 70} className={cn(f.type === "Recognition" && "!border-gold-400/50")} bodyClassName="space-y-2">
+                <GlassCard
+                  key={f.id}
+                  delay={100 + i * 70}
+                  className={cn(
+                    f.type === "Recognition" && "!border-gold-400/50",
+                  )}
+                  bodyClassName="space-y-2"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <Avatar name={f.to} size={36} />
-                      <div className="leading-tight"><b className="text-sm">{f.to}</b><p className="text-xs text-white/50">from {f.from} · {f.when}</p></div>
+                      <div className="leading-tight">
+                        <b className="text-sm">{f.to}</b>
+                        <p className="text-xs text-white/50">
+                          from {f.from} · {f.when}
+                        </p>
+                      </div>
                     </div>
-                    <Badge tone={typeTone[f.type]}>{f.type === "Recognition" && <Award size={11} />} {f.type}</Badge>
+                    <Badge tone={typeTone[f.type]}>
+                      {f.type === "Recognition" && <Award size={11} />}
+                      {f.type}
+                    </Badge>
                   </div>
                   <Stars value={f.rating} size={14} />
-                  <p className="text-sm"><span className="text-emerald-300">Went well:</span> <span className="text-white/80">{f.good}</span></p>
-                  {f.better && <p className="text-sm"><span className="text-gold-300">To improve:</span> <span className="text-white/80">{f.better}</span></p>}
+                  <p className="text-sm">
+                    <span className="text-emerald-300">Went well:</span>{" "}
+                    <span className="text-white/80">{f.good}</span>
+                  </p>
+                  {f.better && (
+                    <p className="text-sm">
+                      <span className="text-gold-300">To improve:</span>{" "}
+                      <span className="text-white/80">{f.better}</span>
+                    </p>
+                  )}
                 </GlassCard>
               ))}
             </div>
           )}
-          {tab === "team" && (
-            <GlassCard title="Team ratings" icon={<HeartHandshake size={15} />} delay={80}>
+
+          {tab === "team" && role !== "EMPLOYEE" && (
+            <GlassCard
+              title="Team ratings"
+              icon={<HeartHandshake size={15} />}
+              delay={80}
+            >
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[520px] text-sm">
-                  <thead><tr className="text-left text-xs text-white/45">{["Employee", "Role", "Average", "Reviews", "Trend"].map((h) => <th key={h} className="px-3 pb-2 font-medium">{h}</th>)}</tr></thead>
+                  <thead>
+                    <tr className="text-left text-xs text-white/45">
+                      {["Employee", "Role", "Average", "Reviews", "Trend"].map(
+                        (h) => (
+                          <th key={h} className="px-3 pb-2 font-medium">
+                            {h}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
                   <tbody>
                     {team.map((t) => (
-                      <tr key={t.name} className="border-t border-white/[0.06]">
-                        <td className="px-3 py-2.5"><span className="flex items-center gap-2"><Avatar name={t.name} size={28} />{t.name}</span></td>
+                      <tr
+                        key={t.employeeId}
+                        className="border-t border-white/[0.06]"
+                      >
+                        <td className="px-3 py-2.5">
+                          <span className="flex items-center gap-2">
+                            <Avatar name={t.name} size={28} />
+                            {t.name}
+                          </span>
+                        </td>
                         <td className="px-3 py-2.5 text-white/65">{t.role}</td>
-                        <td className="px-3 py-2.5"><span className="flex items-center gap-2"><Stars value={Math.round(t.avg)} size={12} /><b>{t.avg}</b></span></td>
+                        <td className="px-3 py-2.5">
+                          {t.avg === null ? (
+                            <span className="text-white/40">Not rated</span>
+                          ) : (
+                            <span className="flex items-center gap-2">
+                              <Stars value={Math.round(t.avg)} size={12} />
+                              <b>{t.avg.toFixed(1)}</b>
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5 tabular-nums">{t.reviews}</td>
-                        <td className="px-3 py-2.5">{t.trend >= 0 ? <span className="flex items-center gap-1 text-emerald-300"><TrendingUp size={14} />+{t.trend}</span> : <span className="flex items-center gap-1 text-red-300"><TrendingDown size={14} />{t.trend}</span>}</td>
+                        <td className="px-3 py-2.5">
+                          {t.trend === null ? (
+                            <span className="text-white/40">—</span>
+                          ) : t.trend > 0 ? (
+                            <span className="flex items-center gap-1 text-emerald-300">
+                              <TrendingUp size={14} />+{t.trend.toFixed(1)}
+                            </span>
+                          ) : t.trend < 0 ? (
+                            <span className="flex items-center gap-1 text-red-300">
+                              <TrendingDown size={14} />
+                              {t.trend.toFixed(1)}
+                            </span>
+                          ) : (
+                            <span className="text-white/50">0.0</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -89,57 +456,364 @@ export function PulseView({ feedback: initial, team, goals: initialGoals, sentim
               </div>
             </GlassCard>
           )}
+
           {tab === "goals" && (
-            <GlassCard title="My goals" icon={<Target size={15} />} delay={80} bodyClassName="space-y-4">
+            <GlassCard
+              title={role === "EMPLOYEE" ? "My goals" : "Team goals"}
+              icon={<Target size={15} />}
+              delay={80}
+              bodyClassName="space-y-4"
+            >
               {goals.map((g) => (
                 <div key={g.id} className="glass-inset rounded-2xl p-4">
-                  <div className="flex justify-between text-sm"><b>{g.title}</b><span className="text-white/50">due {g.due}</span></div>
+                  <div className="flex flex-wrap justify-between gap-2 text-sm">
+                    <div>
+                      <b>{g.title}</b>
+                      {role !== "EMPLOYEE" && (
+                        <p className="mt-1 text-xs text-white/50">
+                          {g.employeeName}
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-white/50">Due {g.due}</span>
+                  </div>
+
                   <div className="mt-3 flex items-center gap-3">
-                    <Progress value={g.progress} className="flex-1" />
-                    <input type="range" min={0} max={100} step={10} value={g.progress} aria-label={`Progress for ${g.title}`} onChange={(e) => setGoals((all) => all.map((x) => (x.id === g.id ? { ...x, progress: Number(e.target.value) } : x)))} className="w-32 accent-[#FBAE44]" />
-                    <b className="w-10 text-right text-sm">{g.progress}%</b>
+                    <Progress
+                      value={goalProgress[g.id] ?? g.progress}
+                      className="flex-1"
+                    />
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={10}
+                      value={goalProgress[g.id] ?? g.progress}
+                      disabled={savingGoal}
+                      aria-label={`Progress for ${g.title}`}
+                      onChange={(e) =>
+                        setGoalProgress((current) => ({
+                          ...current,
+                          [g.id]: Number(e.target.value),
+                        }))
+                      }
+                      onMouseUp={() =>
+                        updateGoalProgress(
+                          g.id,
+                          goalProgress[g.id] ?? g.progress,
+                        )
+                      }
+                      onTouchEnd={() =>
+                        updateGoalProgress(
+                          g.id,
+                          goalProgress[g.id] ?? g.progress,
+                        )
+                      }
+                      className="w-32 accent-[#FBAE44]"
+                    />
+                    <b className="w-10 text-right text-sm">
+                      {goalProgress[g.id] ?? g.progress}%
+                    </b>
                   </div>
                 </div>
               ))}
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newGoal.trim()) return; setGoals((g) => [...g, { id: `g${Date.now()}`, title: newGoal, progress: 0, due: "—" }]); setNewGoal(""); }}>
-                <Input aria-label="New goal" placeholder="Add a goal…" value={newGoal} onChange={(e) => setNewGoal(e.target.value)} />
-                <Button variant="gold">Add</Button>
+
+              {goals.length === 0 && (
+                <p className="py-4 text-center text-sm text-white/50">
+                  No goals have been created yet.
+                </p>
+              )}
+
+              <form className="space-y-3" onSubmit={addGoal}>
+                {role !== "EMPLOYEE" && (
+                  <Field label="Assign goal to">
+                    <Select
+                      value={goalEmployeeId}
+                      onChange={(e) => setGoalEmployeeId(e.target.value)}
+                    >
+                      {goalRecipients.map((employee) => (
+                        <option key={employee.id} value={employee.id}>
+                          {employee.firstName} {employee.lastName}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="New goal"
+                    placeholder="Add a goal…"
+                    value={newGoal}
+                    onChange={(e) => setNewGoal(e.target.value)}
+                  />
+                  <Button
+                    variant="gold"
+                    type="submit"
+                    disabled={savingGoal || !newGoal.trim() || !goalEmployeeId}
+                  >
+                    {savingGoal ? "Saving..." : "Add"}
+                  </Button>
+                </div>
               </form>
             </GlassCard>
           )}
         </div>
 
         <div className="col-span-12 grid gap-4 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1 xl:content-start">
-          <GlassCard title="Ora · team sentiment" icon={<Sparkles size={15} />} delay={160} className="!border-gold-400/40">
-            <div className="h-28"><OverviewLine values={sentiment} label={`${sentiment.at(-1)}`} height={120} /></div>
-            <p className="mt-2 text-sm text-white/75">Morale dipped at Johar Town after 3 weeks of overtime. Suggest a team check-in this week.</p>
+          <GlassCard
+            title="Review cycles"
+            icon={<Target size={15} />}
+            delay={120}
+            bodyClassName="space-y-3"
+          >
+            {reviewCycles.length === 0 ? (
+              <p className="text-sm text-white/50">
+                No review cycles created yet.
+              </p>
+            ) : (
+              reviewCycles.map((cycle) => {
+                const now = new Date();
+                const startsAt = new Date(cycle.startsAt);
+                const endsAt = new Date(cycle.endsAt);
+
+                const status =
+                  now < startsAt
+                    ? "Upcoming"
+                    : now > endsAt
+                      ? "Completed"
+                      : "Active";
+
+                return (
+                  <div
+                    key={cycle.id}
+                    className="glass-inset rounded-xl p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <b className="text-sm">{cycle.name}</b>
+                      <Badge
+                        tone={
+                          status === "Active"
+                            ? "green"
+                            : status === "Upcoming"
+                              ? "gold"
+                              : "navy"
+                        }
+                      >
+                        {status}
+                      </Badge>
+                    </div>
+
+                    <p className="mt-2 text-xs text-white/50">
+                      {startsAt.toLocaleDateString()} – {endsAt.toLocaleDateString()}
+                    </p>
+
+                    {cycle.reviewsCount !== null && (
+                      <p className="mt-2 text-xs text-white/70">
+                        {cycle.reviewsCount} submitted reviews
+                      </p>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </GlassCard>
-          <GlassCard title="Confidential channel" icon={<Inbox size={15} />} delay={220}>
-            <p className="text-sm text-white/65">Anonymous suggestions and complaints go only to the company&apos;s inquiry committee.</p>
-            <Button className="mt-3 px-3 py-1.5 text-xs" onClick={() => toast("Suggestion box opens in phase 2")}>Open suggestion box</Button>
+          {role !== "EMPLOYEE" && (
+            <GlassCard
+              title="Ora · team sentiment"
+              icon={<Sparkles size={15} />}
+              delay={160}
+              className="!border-gold-400/40"
+            >
+              <div className="h-28">
+                <OverviewLine
+                  values={sentiment}
+                  label={`${sentiment.at(-1)}`}
+                  height={120}
+                />
+              </div>
+              <p className="mt-2 text-sm text-white/75">
+                Sentiment analytics will appear when real pulse data is available.
+              </p>
+            </GlassCard>
+          )}
+
+          <GlassCard
+            title="Confidential channel"
+            icon={<Inbox size={15} />}
+            delay={220}
+          >
+            <p className="text-sm text-white/65">
+              Anonymous suggestions and complaints go only to the company&apos;s
+              inquiry committee.
+            </p>
+            <Button
+              className="mt-3 px-3 py-1.5 text-xs"
+              onClick={() => toast("Suggestion box is not available yet")}
+            >
+              Open suggestion box
+            </Button>
           </GlassCard>
         </div>
       </div>
 
-      <Modal open={giving} onClose={() => setGiving(false)} title="Give feedback">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); give(); }}>
+      <Modal open={giving} onClose={() => !saving && setGiving(false)} title="Give feedback">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void give();
+          }}
+        >
           <Field label="Who is this for?">
-            <Select required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })}>
+            <Select
+              required
+              value={form.to}
+              onChange={(e) => setForm({ ...form, to: e.target.value })}
+            >
               <option value="">Select a colleague</option>
-              {people.map((p) => <option key={p}>{p}</option>)}
+              {recipients.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.firstName} {person.lastName}
+                  {person.jobTitle ? ` · ${person.jobTitle}` : ""}
+                </option>
+              ))}
             </Select>
           </Field>
+
           <Field label="Type">
-            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ReviewType })}>
-              <option value="Manager">Manager review</option><option value="Peer">Peer feedback</option><option value="Recognition">Recognition / shout-out</option>
+            <Select
+              value={form.type}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  type: e.target.value as ReviewType,
+                })
+              }
+            >
+              {role !== "EMPLOYEE" && (
+                <option value="Manager">Manager review</option>
+              )}
+              <option value="Peer">Peer feedback</option>
+              <option value="Recognition">Recognition / shout-out</option>
             </Select>
           </Field>
-          <Field label="Rating"><Stars value={form.rating} onChange={(rating) => setForm({ ...form, rating })} /></Field>
-          <Field label="What went well"><Textarea required value={form.good} onChange={(e) => setForm({ ...form, good: e.target.value })} /></Field>
-          {form.type !== "Recognition" && <Field label="What could be better"><Textarea value={form.better} onChange={(e) => setForm({ ...form, better: e.target.value })} /></Field>}
-          <div className="flex justify-end gap-2"><Button type="button" onClick={() => setGiving(false)}>Cancel</Button><Button variant="gold" type="submit">Send</Button></div>
+
+          {reviewCycles.filter(
+            (cycle) =>
+              new Date(cycle.startsAt) <= new Date() &&
+              new Date(cycle.endsAt) >= new Date(),
+          ).length > 0 && (
+              <Field label="Review cycle (optional)">
+                <Select
+                  value={form.cycleId}
+                  onChange={(e) =>
+                    setForm({ ...form, cycleId: e.target.value })
+                  }
+                >
+                  <option value="">No review cycle</option>
+                  {reviewCycles
+                    .filter(
+                      (cycle) =>
+                        new Date(cycle.startsAt) <= new Date() &&
+                        new Date(cycle.endsAt) >= new Date(),
+                    )
+                    .map((cycle) => (
+                      <option key={cycle.id} value={cycle.id}>
+                        {cycle.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+            )}
+
+          <Field label="Rating">
+            <Stars
+              value={form.rating}
+              onChange={(rating) => setForm({ ...form, rating })}
+            />
+          </Field>
+
+          <Field label="What went well">
+            <Textarea
+              required
+              value={form.good}
+              onChange={(e) => setForm({ ...form, good: e.target.value })}
+            />
+          </Field>
+
+          {form.type !== "Recognition" && (
+            <Field label="What could be better">
+              <Textarea
+                value={form.better}
+                onChange={(e) => setForm({ ...form, better: e.target.value })}
+              />
+            </Field>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => setGiving(false)}
+            >
+              Cancel
+            </Button>
+            <Button variant="gold" type="submit" disabled={saving}>
+              {saving ? "Sending..." : "Send"}
+            </Button>
+          </div>
         </form>
       </Modal>
+
+      <Modal
+        open={managingCycles}
+        onClose={() => !savingCycle && setManagingCycles(false)}
+        title="Start review cycle"
+      >
+        <form className="space-y-3" onSubmit={createCycle}>
+          <Field label="Cycle name">
+            <Input
+              required
+              value={cycleName}
+              onChange={(e) => setCycleName(e.target.value)}
+              placeholder="e.g. 2026-Q4 Performance Review"
+            />
+          </Field>
+
+          <Field label="Start date">
+            <Input
+              required
+              type="date"
+              value={cycleStart}
+              onChange={(e) => setCycleStart(e.target.value)}
+            />
+          </Field>
+
+          <Field label="End date">
+            <Input
+              required
+              type="date"
+              value={cycleEnd}
+              onChange={(e) => setCycleEnd(e.target.value)}
+            />
+          </Field>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              disabled={savingCycle}
+              onClick={() => setManagingCycles(false)}
+            >
+              Cancel
+            </Button>
+            <Button variant="gold" type="submit" disabled={savingCycle}>
+              {savingCycle ? "Creating..." : "Create cycle"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
     </div>
   );
 }

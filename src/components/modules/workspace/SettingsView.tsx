@@ -159,6 +159,10 @@ export function SettingsView({
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState("");
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+  const [managerScopes, setManagerScopes] = useState<Record<string, string[]>>({});
+  const [managerScopesLoading, setManagerScopesLoading] = useState<string | null>(null);
+  const [managerScopesSaving, setManagerScopesSaving] = useState<string | null>(null);
+  const [managerScopesError, setManagerScopesError] = useState("");
 
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
@@ -211,7 +215,7 @@ export function SettingsView({
 
 
   useEffect(() => {
-    if (tab !== "branches") return;
+    if (tab !== "branches" && tab !== "roles") return;
 
     let cancelled = false;
 
@@ -564,6 +568,86 @@ export function SettingsView({
     }
   }
 
+  async function loadManagerBranches(memberId: string) {
+    if (managerScopesLoading) return;
+
+    try {
+      setManagerScopesLoading(memberId);
+      setManagerScopesError("");
+
+      const response = await fetch(
+        `/api/v1/settings/members/${memberId}/branches`,
+      );
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not load manager branches.");
+      }
+
+      setManagerScopes((current) => ({
+        ...current,
+        [memberId]: result.branches.map(
+          (branch: { id: string }) => branch.id,
+        ),
+      }));
+    } catch (err) {
+      setManagerScopesError(
+        err instanceof Error ? err.message : "Could not load manager branches.",
+      );
+    } finally {
+      setManagerScopesLoading(null);
+    }
+  }
+
+  function toggleManagerBranch(memberId: string, locationId: string) {
+    setManagerScopes((current) => {
+      const selected = current[memberId] ?? [];
+      const next = selected.includes(locationId)
+        ? selected.filter((id) => id !== locationId)
+        : [...selected, locationId];
+
+      return { ...current, [memberId]: next };
+    });
+  }
+
+  async function saveManagerBranches(memberId: string) {
+    if (managerScopesSaving) return;
+
+    try {
+      setManagerScopesSaving(memberId);
+      setManagerScopesError("");
+
+      const response = await fetch(
+        `/api/v1/settings/members/${memberId}/branches`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            locationIds: managerScopes[memberId] ?? [],
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not save manager branches.");
+      }
+
+      setManagerScopes((current) => ({
+        ...current,
+        [memberId]: result.locationIds,
+      }));
+
+      toast("Manager branch assignments saved.");
+    } catch (err) {
+      setManagerScopesError(
+        err instanceof Error ? err.message : "Could not save manager branches.",
+      );
+    } finally {
+      setManagerScopesSaving(null);
+    }
+  }
 
   async function sendInvitation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1211,6 +1295,86 @@ export function SettingsView({
                             Updating role...
                           </p>
                         )}
+
+                        {canManage &&
+                          member.role === "MANAGER" &&
+                          membershipActive &&
+                          accountActive && (
+                            <div className="mt-4 border-t border-white/10 pt-4">
+                              <p className="mb-2 text-sm font-medium text-white">
+                                Assigned branches
+                              </p>
+
+                              {managerScopes[member.id] === undefined ? (
+                                <Button
+                                  type="button"
+                                  variant="gold"
+                                  disabled={managerScopesLoading !== null}
+                                  onClick={() => loadManagerBranches(member.id)}
+                                >
+                                  {managerScopesLoading === member.id
+                                    ? "Loading..."
+                                    : "Manage branches"}
+                                </Button>
+                              ) : (
+                                <>
+                                  {branchesLoading ? (
+                                    <p className="text-xs text-white/50">
+                                      Loading company branches...
+                                    </p>
+                                  ) : branches.length === 0 ? (
+                                    <p className="text-xs text-white/50">
+                                      No branches available. Add branches first.
+                                    </p>
+                                  ) : (
+                                    <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-white/10 p-3">
+                                      {branches.map((branch) => (
+                                        <label
+                                          key={branch.id}
+                                          className="flex cursor-pointer items-center gap-2 text-sm text-white/75"
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={managerScopes[member.id]?.includes(branch.id) ?? false}
+                                            disabled={managerScopesSaving === member.id}
+                                            onChange={() =>
+                                              toggleManagerBranch(member.id, branch.id)
+                                            }
+                                            className="accent-gold-400"
+                                          />
+                                          <span>
+                                            {branch.name}
+                                            {branch.city ? ` · ${branch.city}` : ""}
+                                          </span>
+                                        </label>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    <Button
+                                      type="button"
+                                      disabled={
+                                        managerScopesSaving !== null ||
+                                        branchesLoading
+                                      }
+                                      onClick={() => saveManagerBranches(member.id)}
+                                    >
+                                      {managerScopesSaving === member.id
+                                        ? "Saving..."
+                                        : "Save assignments"}
+                                    </Button>
+                                  </div>
+                                </>
+                              )}
+
+                              {managerScopesError && (
+                                <p className="mt-2 text-xs text-red-400">
+                                  {managerScopesError}
+                                </p>
+                              )}
+                            </div>
+                          )}
                       </div>
                     </div>
                   );

@@ -1,5 +1,22 @@
-import { route } from "@/server/http";
-import { listReviews } from "@/modules/pulse/service";
 
-/** Opsora Pulse — GET /api/v1/reviews (manager+) */
-export const GET = route(async ({ session }) => listReviews(session.companyId), { minRole: "MANAGER" });
+import {
+    createReview,
+    createReviewInput,
+    listReviewRecipients,
+    listReviews,
+} from "@/modules/pulse/service";
+import { route } from "@/server/http";
+
+/** GET /api/v1/reviews — role-scoped feedback. */
+export const GET = route(async ({ session }) => listReviews(session));
+
+/** POST /api/v1/reviews — submit peer, recognition or manager feedback. */
+export const POST = route(async ({ req, session }) => {
+    const input = createReviewInput.parse(await req.json());
+    return createReview(session, input);
+});
+
+/** GET /api/v1/reviews/recipients — eligible feedback recipients. */
+export const recipientsGET = route(async ({ session }) =>
+    listReviewRecipients(session)
+);

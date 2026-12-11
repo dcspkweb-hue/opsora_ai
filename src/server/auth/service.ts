@@ -292,7 +292,7 @@ export async function login(
   const user = await db.user.findUnique({
     where: { email: input.email },
     include: {
-      employee: true,
+      employees: true,
       memberships: {
         where: {
           isActive: true,
@@ -328,20 +328,20 @@ export async function login(
     );
   }
 
-  const employeeName =
-    membership.companyId === user.companyId && user.employee
-      ? `${user.employee.firstName} ${user.employee.lastName}`.trim()
-      : null;
+  const employee = user.employees.find(
+    (item) => item.companyId === membership.companyId,
+  );
+
+  const employeeName = employee
+    ? `${employee.firstName} ${employee.lastName}`.trim()
+    : null;
 
   const sessionData = {
     userId: user.id,
     membershipId: membership.id,
     companyId: membership.companyId,
     role: membership.role,
-    employeeId:
-      membership.companyId === user.companyId
-        ? user.employee?.id ?? null
-        : null,
+    employeeId: employee?.id ?? null,
     name: user.name || employeeName || user.email,
     company: membership.company.name,
   };

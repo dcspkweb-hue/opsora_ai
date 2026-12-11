@@ -66,30 +66,30 @@ model Company {
   plan      String   @default("TRIAL")
   createdAt DateTime @default(now())
 
-  locations    Location[]
-  departments  Department[]
-  users        User[]
-  memberships  OrganizationMember[]
-  invitations  Invitation[]
-  employees    Employee[]
-  shifts       Shift[]
-  attendance   Attendance[]
-  leaves       LeaveRequest[]
-  courses      Course[]
-  enrollments  Enrollment[]
-  courseMaterials    CourseMaterial[]
-  courseEnrollments  CourseEnrollment[]
-  posts        Post[]
-  reviews      Review[]
-  goals        Goal[]
-  aiLogs       AiLog[]
-  auditLogs    AuditLog[]
-  documents    EmployeeDocument[]
-  balances     LeaveBalance[]
-  cycles       ReviewCycle[]
-  suggestions  Suggestion[]
-  rules        AutomationRule[]
-  agentActions AgentAction[]
+  locations         Location[]
+  departments       Department[]
+  users             User[]
+  memberships       OrganizationMember[]
+  invitations       Invitation[]
+  employees         Employee[]
+  shifts            Shift[]
+  attendance        Attendance[]
+  leaves            LeaveRequest[]
+  courses           Course[]
+  enrollments       Enrollment[]
+  courseMaterials   CourseMaterial[]
+  courseEnrollments CourseEnrollment[]
+  posts             Post[]
+  reviews           Review[]
+  goals             Goal[]
+  aiLogs            AiLog[]
+  auditLogs         AuditLog[]
+  documents         EmployeeDocument[]
+  balances          LeaveBalance[]
+  cycles            ReviewCycle[]
+  suggestions       Suggestion[]
+  rules             AutomationRule[]
+  agentActions      AgentAction[]
 }
 
 model Location {
@@ -137,15 +137,15 @@ model User {
   passwordResetTokenHash     String?   @unique
   passwordResetExpiresAt     DateTime?
 
-  employee            Employee?
-  scopes              ManagerScope[]
-  auditLogs           AuditLog[]
-  sessions            AuthSession[]
-  memberships         OrganizationMember[]
-  sentInvitations     Invitation[]         @relation("InvitationInviter")
-  acceptedInvitations Invitation[]         @relation("InvitationAccepter")
-  createdCourses          Course[]           @relation("CourseCreator")
-  uploadedCourseMaterials CourseMaterial[]   @relation("CourseMaterialUploader")
+  employees               Employee[]
+  scopes                  ManagerScope[]
+  auditLogs               AuditLog[]
+  sessions                AuthSession[]
+  memberships             OrganizationMember[]
+  sentInvitations         Invitation[]         @relation("InvitationInviter")
+  acceptedInvitations     Invitation[]         @relation("InvitationAccepter")
+  createdCourses          Course[]             @relation("CourseCreator")
+  uploadedCourseMaterials CourseMaterial[]     @relation("CourseMaterialUploader")
   courseEnrollments       CourseEnrollment[]
 
   createdAt DateTime @default(now())
@@ -259,7 +259,7 @@ model Employee {
   id            String             @id @default(cuid())
   companyId     String
   company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  userId        String?            @unique
+  userId        String?
   user          User?              @relation(fields: [userId], references: [id])
   firstName     String
   lastName      String
@@ -290,6 +290,7 @@ model Employee {
   posts         Post[]
   createdAt     DateTime           @default(now())
 
+  @@unique([userId, companyId])
   @@index([companyId])
 }
 
@@ -381,9 +382,9 @@ model Attendance {
 // ---------- eLearning ----------
 
 model Course {
-  id          String       @id @default(cuid())
-  companyId   String
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   title       String
   description String?
@@ -392,19 +393,19 @@ model Course {
   status      CourseStatus @default(PUBLISHED)
 
   createdByUserId String?
-  createdBy       User? @relation("CourseCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdBy       User?   @relation("CourseCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
-  lessons      Lesson[]
-  questions    QuizQuestion[]
-  enrollments  Enrollment[]
+  lessons         Lesson[]
+  questions       QuizQuestion[]
+  enrollments     Enrollment[]
   userEnrollments CourseEnrollment[]
-  materials    CourseMaterial[]
+  materials       CourseMaterial[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  @@index([companyId, status])
   @@unique([id, companyId])
+  @@index([companyId, status])
 }
 
 model Lesson {
@@ -415,12 +416,12 @@ model Lesson {
   order           Int
   title           String
   content         String
-  durationMinutes Int @default(0)
+  durationMinutes Int    @default(0)
 
   materials CourseMaterial[]
 
-  @@index([courseId, order])
   @@unique([id, courseId])
+  @@index([courseId, order])
 }
 
 model QuizQuestion {
@@ -454,7 +455,7 @@ model Enrollment {
 // Progress for any company member, whether or not they have an Employee profile.
 
 model CourseEnrollment {
-  id        String  @id @default(cuid())
+  id String @id @default(cuid())
 
   companyId String
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -465,14 +466,14 @@ model CourseEnrollment {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  status              EnrollmentStatus @default(NOT_STARTED)
-  progress            Int              @default(0)
-  completedLessonIds  String[]         @default([])
-  score               Int?
-  completedAt         DateTime?
-  lastAccessedAt      DateTime?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  status             EnrollmentStatus @default(NOT_STARTED)
+  progress           Int              @default(0)
+  completedLessonIds String[]         @default([])
+  score              Int?
+  completedAt        DateTime?
+  lastAccessedAt     DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   @@unique([courseId, userId])
   @@index([companyId, userId])
@@ -481,13 +482,13 @@ model CourseEnrollment {
 
 // Videos and documents stored in Cloudinary; metadata and ownership stored in PostgreSQL.
 model CourseMaterial {
-  id        String  @id @default(cuid())
+  id String @id @default(cuid())
 
   companyId String
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   courseId String
-  course   Course  @relation(fields: [courseId, companyId], references: [id, companyId], onDelete: Cascade)
+  course   Course @relation(fields: [courseId, companyId], references: [id, companyId], onDelete: Cascade)
 
   lessonId String?
   lesson   Lesson? @relation(fields: [lessonId, courseId], references: [id, courseId], onDelete: Cascade)
@@ -495,17 +496,17 @@ model CourseMaterial {
   uploadedByUserId String
   uploadedBy       User   @relation("CourseMaterialUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
 
-  type              CourseMaterialType
-  title             String
-  originalFilename  String?
+  type               CourseMaterialType
+  title              String
+  originalFilename   String?
   cloudinaryPublicId String
-  resourceType      String
-  secureUrl         String
-  format            String?
-  mimeType          String?
-  fileSize          Int?
-  durationSeconds   Int?
-  createdAt         DateTime @default(now())
+  resourceType       String
+  secureUrl          String
+  format             String?
+  mimeType           String?
+  fileSize           Int?
+  durationSeconds    Int?
+  createdAt          DateTime           @default(now())
 
   @@unique([companyId, cloudinaryPublicId])
   @@index([companyId, courseId])
@@ -533,12 +534,13 @@ model Post {
 }
 
 model PostRead {
-  id         String   @id @default(cuid())
-  postId     String
-  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  readAt     DateTime @default(now())
+  id              String    @id @default(cuid())
+  postId          String
+  post            Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  employeeId      String
+  employee        Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  readAt          DateTime  @default(now())
+  acknowledgedAt  DateTime?
 
   @@unique([postId, employeeId])
 }

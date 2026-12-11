@@ -75,7 +75,7 @@ export async function verifySession(
         },
         user: {
           include: {
-            employee: true,
+            employees: true,
           },
         },
       },
@@ -96,17 +96,16 @@ export async function verifySession(
     if (membership.userId !== user.id) return null;
     if (!membership.isActive) return null;
 
-    // Employee records currently use the user's legacy company.
-    // Do not expose that employee record in another organization.
-    const employeeId =
-      membership.companyId === user.companyId
-        ? user.employee?.id ?? null
-        : null;
+    // Resolve the employee profile belonging to the active company.
+    const employee = user.employees.find(
+      (item) => item.companyId === membership.companyId,
+    );
 
-    const employeeName =
-      membership.companyId === user.companyId && user.employee
-        ? `${user.employee.firstName} ${user.employee.lastName}`.trim()
-        : null;
+    const employeeId = employee?.id ?? null;
+
+    const employeeName = employee
+      ? `${employee.firstName} ${employee.lastName}`.trim()
+      : null;
 
     return {
       sessionId: authSession.id,
