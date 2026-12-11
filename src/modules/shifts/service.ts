@@ -19,9 +19,10 @@ export const shiftInput = z.object({
   endsAt: z.coerce.date(),
 });
 
-function getPakistanDateKey(date: Date) {
+
+function getDateKey(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Karachi",
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -33,13 +34,53 @@ function getPakistanDateKey(date: Date) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function getPakistanTime(date: Date) {
+function getTime(date: Date, timezone: string) {
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Karachi",
+    timeZone: timezone,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   }).format(date);
+}
+
+function addCalendarDay(dateKey: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+
+  return [
+    next.getUTCFullYear(),
+    String(next.getUTCMonth() + 1).padStart(2, "0"),
+    String(next.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function getZonedDayStart(dateKey: string, timezone: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const approximate = Date.UTC(year, month - 1, day);
+
+  // Find the first instant belonging to this local calendar date.
+  let low = approximate - 36 * 60 * 60 * 1000;
+  let high = approximate + 36 * 60 * 60 * 1000;
+
+  while (getDateKey(new Date(low), timezone) >= dateKey) {
+    low -= 24 * 60 * 60 * 1000;
+  }
+
+  while (getDateKey(new Date(high), timezone) < dateKey) {
+    high += 24 * 60 * 60 * 1000;
+  }
+
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+
+    if (getDateKey(new Date(middle), timezone) >= dateKey) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+
+  return new Date(high);
 }
 
 function getShiftKind(start: string): ShiftKind {
@@ -59,6 +100,17 @@ export async function getShiftsBoard(
   to: Date,
 ): Promise<ShiftsBoard> {
   let allowedLocationIds: string[] | null = null;
+
+  const company = await db.company.findUnique({
+    where: { id: companyId },
+    select: { timezone: true },
+  });
+
+  if (!company) {
+    throw new ApiError(404, "Company not found.");
+  }
+
+  const timezone = company.timezone || "Asia/Karachi";
 
   if (role === "MANAGER") {
     const scopes = await db.managerScope.findMany({
@@ -144,9 +196,16 @@ export async function getShiftsBoard(
     orderBy: { startsAt: "asc" },
   });
 
+  const firstDayKey = getDateKey(from, timezone);
+
   const dayKeys = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(from.getTime() + index * 86400000);
-    return getPakistanDateKey(date);
+    let key = firstDayKey;
+
+    for (let day = 0; day < index; day++) {
+      key = addCalendarDay(key);
+    }
+
+    return key;
   });
 
   const days = dayKeys.map((key) => {
@@ -159,12 +218,12 @@ export async function getShiftsBoard(
   });
 
   const shifts: RosterShift[] = records.flatMap((record) => {
-    const day = dayKeys.indexOf(getPakistanDateKey(record.startsAt));
+    const day = dayKeys.indexOf(getDateKey(record.startsAt, timezone));
 
     if (day < 0) return [];
 
-    const start = getPakistanTime(record.startsAt);
-    const end = getPakistanTime(record.endsAt);
+    const start = getTime(record.startsAt, timezone);
+    const end = getTime(record.endsAt, timezone);
 
     return [{
       id: record.id,
@@ -227,17 +286,12 @@ export async function getShiftsBoard(
     timeZone: "UTC",
   }).format(lastDate)}`;
 
-  // Today's attendance in Pakistan time
-  const todayKey = getPakistanDateKey(new Date());
-  const [year, month, day] = todayKey.split("-").map(Number);
+  // Today's attendance using the company's local timezone.
+  const todayKey = getDateKey(new Date(), timezone);
+  const tomorrowKey = addCalendarDay(todayKey);
 
-  const todayStart = new Date(
-    Date.UTC(year, month - 1, day, -5),
-  );
-
-  const tomorrowStart = new Date(
-    todayStart.getTime() + 86400000,
-  );
+  const todayStart = getZonedDayStart(todayKey, timezone);
+  const tomorrowStart = getZonedDayStart(tomorrowKey, timezone);
 
   const attendanceRecords = await db.attendance.findMany({
     where: {
@@ -271,7 +325,7 @@ export async function getShiftsBoard(
     id: record.id,
     name: `${record.employee.firstName} ${record.employee.lastName}`.trim(),
     branch: record.employee.location?.name ?? "Not assigned",
-    time: getPakistanTime(record.clockIn),
+    time: getTime(record.clockIn, timezone),
     method:
       record.source === "biometric"
         ? "Biometric"
@@ -302,7 +356,7 @@ export async function getShiftsBoard(
   const myAttendance = myAttendanceRecord
     ? {
       id: myAttendanceRecord.id,
-      clockIn: getPakistanTime(myAttendanceRecord.clockIn),
+      clockIn: getTime(myAttendanceRecord.clockIn, timezone),
     }
     : null;
 

@@ -53,25 +53,69 @@ export default async function PeoplePage() {
     session.role,
   );
 
-  const [employees, locations, departments, leaveRequests] = await Promise.all([
-    listEmployees(session.companyId, undefined, canSeePay),
+  const managerLocationIds =
+    session.role === "MANAGER"
+      ? (
+        await db.managerScope.findMany({
+          where: {
+            userId: session.userId,
+            location: { companyId: session.companyId },
+          },
+          select: { locationId: true },
+        })
+      ).map((scope) => scope.locationId)
+      : [];
 
-    db.location.findMany({
-      where: { companyId: session.companyId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+  const [employees, locations, departments, leaveRequests] =
+    await Promise.all([
+      listEmployees(
+        session.companyId,
+        undefined,
+        session.role,
+        session.userId,
+        session.employeeId ?? undefined,
+      ),
 
-    db.department.findMany({
-      where: { companyId: session.companyId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    listLeaveRequests(
-      session.companyId,
-      session.role === "EMPLOYEE" ? session.employeeId ?? undefined : undefined,
-    ),
-  ]);
+      session.role === "EMPLOYEE"
+        ? Promise.resolve([])
+        : db.location.findMany({
+          where: {
+            companyId: session.companyId,
+            ...(session.role === "MANAGER"
+              ? { id: { in: managerLocationIds } }
+              : {}),
+          },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+
+      session.role === "EMPLOYEE"
+        ? Promise.resolve([])
+        : db.department.findMany({
+          where: {
+            companyId: session.companyId,
+            ...(session.role === "MANAGER"
+              ? {
+                employees: {
+                  some: {
+                    companyId: session.companyId,
+                    locationId: { in: managerLocationIds },
+                  },
+                },
+              }
+              : {}),
+          },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+
+      listLeaveRequests(
+        session.companyId,
+        session.role,
+        session.userId,
+        session.employeeId ?? undefined,
+      ),
+    ]);
 
   const people: Person[] = employees.map((employee) => ({
     id: employee.id,
@@ -129,6 +173,7 @@ export default async function PeoplePage() {
         leave={leave}
         canSeePay={canSeePay}
         canManageLeave={canManageLeave}
+        canManageEmployees={["OWNER", "ADMIN", "MANAGER"].includes(session.role)}
         locations={locations}
         departments={departments}
       />

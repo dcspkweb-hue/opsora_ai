@@ -43,6 +43,17 @@ enum EnrollmentStatus {
   COMPLETED
 }
 
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CourseMaterialType {
+  VIDEO
+  DOCUMENT
+}
+
 // ---------- Platform ----------
 
 model Company {
@@ -66,6 +77,8 @@ model Company {
   leaves       LeaveRequest[]
   courses      Course[]
   enrollments  Enrollment[]
+  courseMaterials    CourseMaterial[]
+  courseEnrollments  CourseEnrollment[]
   posts        Post[]
   reviews      Review[]
   goals        Goal[]
@@ -131,6 +144,9 @@ model User {
   memberships         OrganizationMember[]
   sentInvitations     Invitation[]         @relation("InvitationInviter")
   acceptedInvitations Invitation[]         @relation("InvitationAccepter")
+  createdCourses          Course[]           @relation("CourseCreator")
+  uploadedCourseMaterials CourseMaterial[]   @relation("CourseMaterialUploader")
+  courseEnrollments       CourseEnrollment[]
 
   createdAt DateTime @default(now())
 
@@ -365,28 +381,46 @@ model Attendance {
 // ---------- eLearning ----------
 
 model Course {
-  id          String         @id @default(cuid())
+  id          String       @id @default(cuid())
   companyId   String
-  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
   title       String
   description String?
   category    String?
-  passScore   Int            @default(70)
-  lessons     Lesson[]
-  questions   QuizQuestion[]
-  enrollments Enrollment[]
-  createdAt   DateTime       @default(now())
+  passScore   Int          @default(70)
+  status      CourseStatus @default(PUBLISHED)
 
-  @@index([companyId])
+  createdByUserId String?
+  createdBy       User? @relation("CourseCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  lessons      Lesson[]
+  questions    QuizQuestion[]
+  enrollments  Enrollment[]
+  userEnrollments CourseEnrollment[]
+  materials    CourseMaterial[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([companyId, status])
+  @@unique([id, companyId])
 }
 
 model Lesson {
   id       String @id @default(cuid())
   courseId String
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  order    Int
-  title    String
-  content  String
+
+  order           Int
+  title           String
+  content         String
+  durationMinutes Int @default(0)
+
+  materials CourseMaterial[]
+
+  @@index([courseId, order])
+  @@unique([id, courseId])
 }
 
 model QuizQuestion {
@@ -407,7 +441,7 @@ model Enrollment {
   employeeId           String
   employee             Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   status               EnrollmentStatus @default(NOT_STARTED)
-  progress             Int              @default(0) // percent
+  progress             Int              @default(0)
   score                Int?
   dueDate              DateTime?
   completedAt          DateTime?
@@ -415,6 +449,67 @@ model Enrollment {
 
   @@unique([courseId, employeeId])
   @@index([companyId])
+}
+
+// Progress for any company member, whether or not they have an Employee profile.
+
+model CourseEnrollment {
+  id        String  @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  courseId String
+  course   Course @relation(fields: [courseId, companyId], references: [id, companyId], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status              EnrollmentStatus @default(NOT_STARTED)
+  progress            Int              @default(0)
+  completedLessonIds  String[]         @default([])
+  score               Int?
+  completedAt         DateTime?
+  lastAccessedAt      DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@unique([courseId, userId])
+  @@index([companyId, userId])
+  @@index([companyId, courseId])
+}
+
+// Videos and documents stored in Cloudinary; metadata and ownership stored in PostgreSQL.
+model CourseMaterial {
+  id        String  @id @default(cuid())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  courseId String
+  course   Course  @relation(fields: [courseId, companyId], references: [id, companyId], onDelete: Cascade)
+
+  lessonId String?
+  lesson   Lesson? @relation(fields: [lessonId, courseId], references: [id, courseId], onDelete: Cascade)
+
+  uploadedByUserId String
+  uploadedBy       User   @relation("CourseMaterialUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  type              CourseMaterialType
+  title             String
+  originalFilename  String?
+  cloudinaryPublicId String
+  resourceType      String
+  secureUrl         String
+  format            String?
+  mimeType          String?
+  fileSize          Int?
+  durationSeconds   Int?
+  createdAt         DateTime @default(now())
+
+  @@unique([companyId, cloudinaryPublicId])
+  @@index([companyId, courseId])
+  @@index([lessonId])
 }
 
 // ---------- News & Communication ----------

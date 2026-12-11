@@ -1,4 +1,3 @@
-
 import { route } from "@/server/http";
 import {
     decideLeaveRequest,
@@ -11,6 +10,8 @@ export const PATCH = route<{ id: string }>(
 
         return decideLeaveRequest(
             session.companyId,
+            session.userId,
+            session.role,
             params.id,
             input.status,
         );

@@ -19,6 +19,10 @@ const profileTabs = [
   { id: "documents", label: "Documents" },
   { id: "pay", label: "Pay" },
 ] as const;
+
+const getProfileTabs = (canSeePay: boolean) =>
+  profileTabs.filter((tab) => tab.id !== "pay" || canSeePay);
+
 const statusTone = { Active: "green", "On leave": "gold", Probation: "navy", Exited: "red" } as const;
 
 // export function PeopleView({ people: initial, leave: initialLeave, canSeePay = true }: { people: Person[]; leave: LeaveRequest[]; canSeePay?: boolean }) {
@@ -32,6 +36,7 @@ export function PeopleView({
   leave: initialLeave,
   canSeePay = true,
   canManageLeave,
+  canManageEmployees,
   locations,
   departments,
 }: {
@@ -39,6 +44,7 @@ export function PeopleView({
   leave: LeaveRequest[];
   canSeePay?: boolean;
   canManageLeave: boolean;
+  canManageEmployees: boolean;
   locations: OrganizationOption[];
   departments: OrganizationOption[];
 }) {
@@ -122,12 +128,13 @@ export function PeopleView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={tabs.map((t) => (t.id === "leave" ? { ...t, count: pending.length } : t))} value={tab} onChange={setTab} />
-        <div className="flex gap-2">
-          <Button onClick={() => toast("CSV import: coming in phase 1")}>Import CSV</Button>
-          <Button variant="glass" className="!bg-white !text-navy-900" onClick={() => setAdding(true)}>
-            <UserPlus size={15} /> Add employee
-          </Button>
-        </div>
+        {canManageEmployees && (
+          <div className="flex gap-2">
+            <Button variant="glass" className="!bg-white !text-navy-900" onClick={() => setAdding(true)}>
+              <UserPlus size={15} /> Add employee
+            </Button>
+          </div>
+        )}
       </div>
 
       {tab === "directory" && (
@@ -188,7 +195,12 @@ export function PeopleView({
                   <p className="text-xs text-white/55">{selected.jobTitle} · {selected.branch}</p>
                 </div>
               </div>
-              <Tabs tabs={profileTabs} value={ptab} onChange={setPtab} />
+              {/* <Tabs tabs={profileTabs} value={ptab} onChange={setPtab} /> */}
+              <Tabs
+                tabs={getProfileTabs(canSeePay)}
+                value={ptab}
+                onChange={setPtab}
+              />
               {ptab === "overview" && (
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <Info label="Manager" value={selected.manager} />
@@ -233,18 +245,16 @@ export function PeopleView({
                   )}
                 </div>
               )}
-              <div className="flex gap-2">
-                {/* <Button className="px-3 py-1.5 text-xs" onClick={() => toast("Edit profile: form coming soon")}>Edit</Button> */}
-                <Button
-                  className="px-3 py-1.5 text-xs"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </Button>
-                <Button variant="gold" className="px-3 py-1.5 text-xs" onClick={() => toast(`Ora drafted an experience letter for ${selected.name}`)}>
-                  <Sparkles size={13} /> Draft letter
-                </Button>
-              </div>
+              {canManageEmployees && (
+                <div className="flex gap-2">
+                  <Button
+                    className="px-3 py-1.5 text-xs"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit
+                  </Button>
+                </div>
+              )}
             </GlassCard>
           )}
         </div>
@@ -331,38 +341,28 @@ export function PeopleView({
         </div>
       )}
 
-      {/* <AddEmployee
-        open={adding}
-        onClose={() => setAdding(false)}
-        branches={branches.slice(1)}
-        departments={depts.slice(1)}
-        onSave={(p) => {
-          setPeople((all) => [p, ...all]);
-          setSelectedId(p.id);
-          setAdding(false);
-          toast(`${p.name} added`);
-        }}
-      /> */}
 
-      <AddEmployee
-        open={adding}
-        onClose={() => setAdding(false)}
-        locations={locations}
-        departments={departments}
-        canSeePay={canSeePay}
-        onSave={(p) => {
-          setPeople((all) => [p, ...all]);
-          setSelectedId(p.id);
-          setBranch("All");
-          setDept("All");
-          setQ("");
-          setTab("directory");
-          setAdding(false);
-          toast(`${p.name} added successfully`);
-        }}
-      />
+      {canManageEmployees && (
+        <AddEmployee
+          open={adding}
+          onClose={() => setAdding(false)}
+          locations={locations}
+          departments={departments}
+          canSeePay={canSeePay}
+          onSave={(p) => {
+            setPeople((all) => [p, ...all]);
+            setSelectedId(p.id);
+            setBranch("All");
+            setDept("All");
+            setQ("");
+            setTab("directory");
+            setAdding(false);
+            toast(`${p.name} added successfully`);
+          }}
+        />
+      )}
 
-      {selected && (
+      {canManageEmployees && selected && (
         <EditEmployee
           key={selected.id}
           open={editing}

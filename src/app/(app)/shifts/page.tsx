@@ -6,26 +6,67 @@ import { ShiftsView } from "@/components/modules/shifts/ShiftsView";
 import { getShiftsBoard } from "@/modules/shifts/service";
 import { modules } from "@/config/brand";
 import { getSession } from "@/server/auth/session";
+import { db } from "@/server/db";
 
 export const instant = false;
 export const metadata: Metadata = { title: modules.shifts.label };
 
-function getCurrentPakistanWeek() {
-  const now = new Date();
-
+function getDateKey(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Karachi",
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(now);
+  }).formatToParts(date);
 
   const getPart = (type: string) =>
-    Number(parts.find((part) => part.type === type)?.value);
+    parts.find((part) => part.type === type)?.value ?? "";
 
-  const year = getPart("year");
-  const month = getPart("month");
-  const day = getPart("day");
+  return `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+}
+
+function addCalendarDays(dateKey: string, days: number) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function getZonedDayStart(dateKey: string, timezone: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const approximate = Date.UTC(year, month - 1, day);
+
+  let low = approximate - 36 * 60 * 60 * 1000;
+  let high = approximate + 36 * 60 * 60 * 1000;
+
+  while (getDateKey(new Date(low), timezone) >= dateKey) {
+    low -= 24 * 60 * 60 * 1000;
+  }
+
+  while (getDateKey(new Date(high), timezone) < dateKey) {
+    high += 24 * 60 * 60 * 1000;
+  }
+
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+
+    if (getDateKey(new Date(middle), timezone) >= dateKey) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+
+  return new Date(high);
+}
+
+function getCurrentCompanyWeek(timezone: string) {
+  const todayKey = getDateKey(new Date(), timezone);
+  const [year, month, day] = todayKey.split("-").map(Number);
 
   const weekday = new Date(
     Date.UTC(year, month - 1, day),
@@ -34,15 +75,13 @@ function getCurrentPakistanWeek() {
   // Monday is the first day of the roster week.
   const daysSinceMonday = (weekday + 6) % 7;
 
-  // Pakistan is UTC+5. These are UTC instants representing
-  // midnight in Pakistan, suitable for the database range.
-  const from = new Date(
-    Date.UTC(year, month - 1, day - daysSinceMonday, -5),
-  );
+  const mondayKey = addCalendarDays(todayKey, -daysSinceMonday);
+  const nextMondayKey = addCalendarDays(mondayKey, 7);
 
-  const to = new Date(from.getTime() + 7 * 86400000);
-
-  return { from, to };
+  return {
+    from: getZonedDayStart(mondayKey, timezone),
+    to: getZonedDayStart(nextMondayKey, timezone),
+  };
 }
 
 export default async function ShiftsPage() {
@@ -52,7 +91,17 @@ export default async function ShiftsPage() {
     redirect("/login");
   }
 
-  const { from, to } = getCurrentPakistanWeek();
+  const company = await db.company.findUnique({
+    where: { id: session.companyId },
+    select: { timezone: true },
+  });
+
+  if (!company) {
+    redirect("/dashboard");
+  }
+
+  const timezone = company.timezone || "Asia/Karachi";
+  const { from, to } = getCurrentCompanyWeek(timezone);
 
   const data = await getShiftsBoard(
     session.companyId,

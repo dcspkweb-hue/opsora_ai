@@ -1,16 +1,31 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { AcademyView } from "@/components/modules/academy/AcademyView";
-import { coursesDemo } from "@/modules/academy/demo";
+import { listCourses } from "@/modules/academy/service";
+import { getSession } from "@/server/auth/session";
 import { modules } from "@/config/brand";
 
 export const metadata: Metadata = { title: modules.academy.label };
 
-export default function AcademyPage() {
+export default async function AcademyPage() {
+  const session = await getSession();
+
+  if (!session) redirect("/login");
+
+  const courses = await listCourses(session);
+
   return (
     <>
-      <PageTitle eyebrow={modules.academy.name} title={modules.academy.label} subtitle="Short, trackable training that frontline staff actually finish." />
-      <AcademyView courses={coursesDemo} />
+      <PageTitle
+        eyebrow={modules.academy.name}
+        title={modules.academy.label}
+        subtitle="Company-wide knowledge transfer and staff training."
+      />
+      <AcademyView
+        courses={courses}
+        canManage={session.role === "OWNER" || session.role === "ADMIN"}
+      />
     </>
   );
 }

@@ -1,31 +1,35 @@
+
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Download, Flame, Sparkles, Trophy, Wallet } from "lucide-react";
+import { BarChart3, Download, Sparkles, Trophy } from "lucide-react";
 import type { DashboardData } from "@/modules/insights/types";
-import type { BranchScore, DrillRow } from "@/modules/insights/demo-analytics";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { Badge, Button, Segmented } from "@/components/ui/primitives";
-import { Avatar, Stat, useToast } from "@/components/ui/kit";
+import { Badge, Button } from "@/components/ui/primitives";
+import { Stat, useToast } from "@/components/ui/kit";
 import { HatchedAreaChart } from "@/components/charts/charts";
-import { cn } from "@/lib/utils";
 
-const days = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
-
-export function InsightsView({ data, branches, heat, drill }: { data: DashboardData; branches: BranchScore[]; heat: number[][]; drill: DrillRow[] }) {
+export function InsightsView({ data }: { data: DashboardData }) {
   const toast = useToast();
-  const [range, setRange] = useState<"Daily" | "Weekly" | "Monthly">("Monthly");
   const [q, setQ] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const ask = async (question: string) => {
     if (!question.trim()) return;
+
     setBusy(true);
+    setAnswer(null);
+
     try {
-      const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: question }) });
-      const d = await r.json();
-      setAnswer(r.ok ? d.answer : d.error);
+      const response = await fetch("/api/v1/ai/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: question }),
+      });
+
+      const result = await response.json();
+      setAnswer(response.ok ? result.answer : result.error);
     } catch {
       setAnswer("Couldn't reach Ora. Please try again.");
     } finally {
@@ -34,29 +38,97 @@ export function InsightsView({ data, branches, heat, drill }: { data: DashboardD
   };
 
   const exportCsv = () => {
-    const rows = [["Branch", "Score", "Attendance %", "Late %", "Overtime h", "Labour cost %"], ...branches.map((b) => [b.name, b.score, b.attendance, b.late, b.overtime, b.labourCost])];
-    const url = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: "opsora-branch-report.csv" });
-    a.click();
+    const rows = [
+      ["Branch", "Active employees"],
+      ...data.branchShare.map((branch) => [
+        branch.name,
+        String(branch.value),
+      ]),
+    ];
+
+    const csv = rows
+      .map((row) =>
+        row.map((value) => `"${value.replace(/"/g, '""')}"`).join(","),
+      )
+      .join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "opsora-branch-report.csv";
+    link.click();
+
     URL.revokeObjectURL(url);
     toast("Report downloaded");
   };
 
-  const maxLabour = Math.max(...branches.map((b) => b.labourCost));
+  const totalEmployees = data.branchShare.reduce(
+    (total, branch) => total + branch.value,
+    0,
+  );
+
+  const stats = [
+    {
+      label: "Active employees",
+      value: String(totalEmployees),
+      hint: `${data.branchShare.length} visible branches`,
+    },
+    {
+      label: "Clocked in",
+      value: String(data.headline.value),
+      hint: "Open attendance records",
+    },
+    {
+      label: "Attendance today",
+      value: `${data.kpis[0]?.value ?? 0}%`,
+      hint: data.kpis[0]?.hint ?? "No attendance data",
+    },
+    {
+      label: "Late arrivals",
+      value: String(data.kpis[1]?.value ?? 0),
+      hint: data.kpis[1]?.hint ?? "Recorded today",
+    },
+    {
+      label: "Open shifts",
+      value: String(data.kpis[2]?.value ?? 0),
+      hint: data.kpis[2]?.hint ?? "Upcoming shifts",
+    },
+    {
+      label: "Training complete",
+      value: `${data.kpis[3]?.value ?? 0}%`,
+      hint: data.kpis[3]?.hint ?? "Recorded enrolments",
+    },
+  ];
 
   return (
     <div className="space-y-4">
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           ask(q);
         }}
         className="glass flex items-center gap-3 rounded-full !border-gold-400/50 p-1.5 pl-5 animate-reveal"
       >
         <Sparkles size={18} className="shrink-0 text-gold-300" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Ask a question about your data" placeholder="Ask in plain words: Which branch has the highest overtime this month?" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-white/40" />
-        <Button variant="gold" disabled={busy}>{busy ? "Thinking…" : "Ask Ora"}</Button>
+
+        <input
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          aria-label="Ask a question about your data"
+          placeholder="Ask Ora about attendance, shifts, training or branches..."
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-white/40"
+        />
+
+        <Button variant="gold" disabled={busy}>
+          {busy ? "Thinking…" : "Ask Ora"}
+        </Button>
       </form>
+
       {answer && (
         <div className="glass-strong whitespace-pre-line rounded-3xl p-4 text-sm animate-reveal">
           <span className="mr-2 font-semibold text-gold-300">Ora:</span>
@@ -64,115 +136,199 @@ export function InsightsView({ data, branches, heat, drill }: { data: DashboardD
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Stat label="Headcount" value="386" hint="14 branches" delay={50} />
-        <Stat label="Attendance" value="91.7%" hint="▲ 2.1%" tone="good" delay={100} />
-        <Stat label="Late arrivals" value="4.6%" hint="▼ 0.8%" tone="good" delay={150} />
-        <Stat label="Turnover (90 days)" value="6.2%" hint="▲ 0.4%" tone="bad" delay={200} />
-        <Stat label="Labour cost / sales" value="17.8%" hint="target 18%" tone="gold" delay={250} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {stats.map((stat, index) => (
+          <Stat
+            key={stat.label}
+            label={stat.label}
+            value={stat.value}
+            hint={stat.hint}
+            delay={50 + index * 50}
+          />
+        ))}
       </div>
 
       <div className="grid grid-cols-12 gap-4">
         <GlassCard
           className="col-span-12 xl:col-span-8"
           delay={150}
-          title="Attendance trend"
+          title="Attendance trend · Last 7 days"
           icon={<BarChart3 size={15} />}
           action={
-            <div className="flex items-center gap-2">
-              <Segmented options={["Daily", "Weekly", "Monthly"] as const} value={range} onChange={setRange} />
-              <button onClick={exportCsv} className="glass-strong grid size-8 place-items-center rounded-full" aria-label="Export CSV">
-                <Download size={14} />
-              </button>
-            </div>
+            <button
+              onClick={exportCsv}
+              className="glass-strong grid size-8 place-items-center rounded-full"
+              aria-label="Export branch employee report"
+            >
+              <Download size={14} />
+            </button>
           }
         >
-          <div>
-            <HatchedAreaChart key={range} data={range === "Monthly" ? data.trend : data.trend.slice(-7)} />
-          </div>
+          <HatchedAreaChart data={data.trend} />
         </GlassCard>
 
-        <GlassCard className="col-span-12 md:col-span-6 xl:col-span-4" delay={220} title="Branch leaderboard" icon={<Trophy size={15} />} action={<Badge tone="navy">Health score</Badge>}>
-          <ol className="space-y-2.5">
-            {branches.map((b, i) => (
-              <li key={b.name} className="flex items-center gap-3 text-sm animate-reveal" style={{ animationDelay: `${500 + i * 70}ms` }}>
-                <span className={cn("grid size-6 place-items-center rounded-full text-xs font-bold", i === 0 ? "bg-gold-400 text-navy-900" : "bg-white/10")}>{i + 1}</span>
-                <span className="w-28 truncate">{b.name}</span>
-                <span className="glass-inset h-2 flex-1 overflow-hidden rounded-full">
-                  <span className={cn("block h-full rounded-full", b.score >= 80 ? "bg-gold-400" : "bg-white/40")} style={{ width: `${b.score}%` }} />
-                </span>
-                <b className="w-8 text-right tabular-nums">{b.score}</b>
-              </li>
-            ))}
-          </ol>
-        </GlassCard>
+        <GlassCard
+          className="col-span-12 xl:col-span-4"
+          delay={220}
+          title="Employees by branch"
+          icon={<Trophy size={15} />}
+          action={<Badge tone="navy">Active headcount</Badge>}
+        >
+          {data.branchShare.length > 0 ? (
+            <ol className="space-y-3">
+              {[...data.branchShare]
+                .sort((a, b) => b.value - a.value)
+                .map((branch, index) => {
+                  const share =
+                    totalEmployees > 0
+                      ? (branch.value / totalEmployees) * 100
+                      : 0;
 
-        <GlassCard className="col-span-12 md:col-span-6 xl:col-span-4" delay={280} title="Labour cost / sales" icon={<Wallet size={15} />} action={<Badge tone="gold">target 18%</Badge>}>
-          <div className="space-y-2">
-            {branches.map((b) => (
-              <div key={b.name} className="flex items-center gap-2 text-xs">
-                <span className="w-24 truncate text-white/65">{b.name}</span>
-                <span className="relative h-5 flex-1">
-                  <span className={cn("absolute inset-y-0 left-0 rounded-md", b.labourCost > 18 ? "bg-red-400/60" : "bg-gold-400/80")} style={{ width: `${(b.labourCost / maxLabour) * 100}%` }} />
-                  <span className="absolute inset-y-[-3px] border-l border-dashed border-white/50" style={{ left: `${(18 / maxLabour) * 100}%` }} />
-                </span>
-                <span className="w-10 text-right tabular-nums">{b.labourCost}%</span>
-              </div>
-            ))}
-          </div>
-        </GlassCard>
-
-        <GlassCard className="col-span-12 md:col-span-6 xl:col-span-4" delay={340} title="Overtime heatmap" icon={<Flame size={15} />}>
-          <div className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] gap-1 text-[10px]">
-            <span />
-            {days.map((d) => <span key={d} className="text-center text-white/45">{d}</span>)}
-            {heat.map((row, ri) => (
-              <div key={ri} className="contents">
-                <span className="truncate text-white/60">{branches[ri]?.name}</span>
-                {row.map((v, ci) => (
-                  <span key={ci} title={`${v} h`} className="aspect-square rounded-md" style={{ background: `rgba(251,174,68,${0.08 + v / 11})` }} />
-                ))}
-              </div>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] text-white/45">Darker = more overtime hours</p>
-        </GlassCard>
-
-        <GlassCard className="col-span-12 md:col-span-6 xl:col-span-4 !border-gold-400/40" delay={400} title="Ora weekly summary" icon={<Sparkles size={15} />}>
-          <ul className="space-y-2 text-sm text-white/75">
-            <li>• Attendance up 2.1% after the Gulberg roster change.</li>
-            <li>• Johar Town overtime is 41% above forecast. Consider 2 part-timers Fri–Sun.</li>
-            <li>• 3 employees show attrition risk (late streaks + low pulse score).</li>
-          </ul>
-          <Button className="mt-3 px-3 py-1.5 text-xs" onClick={() => toast("Weekly report emailed to owners")}>Email to owners</Button>
-        </GlassCard>
-
-        <GlassCard className="col-span-12" delay={460} title="Drill-down · Company › Lahore › Johar Town">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead>
-                <tr className="text-left text-xs text-white/45">
-                  {["Employee", "Role", "Scheduled", "Attended", "Late", "Overtime (h)", "Attendance"].map((h) => <th key={h} className="px-3 pb-2 font-medium">{h}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {drill.map((r) => {
-                  const pct = Math.round((r.attended / r.scheduled) * 100);
                   return (
-                    <tr key={r.name} className="border-t border-white/[0.06]">
-                      <td className="px-3 py-2.5"><span className="flex items-center gap-2"><Avatar name={r.name} size={28} /> {r.name}</span></td>
-                      <td className="px-3 py-2.5 text-white/70">{r.role}</td>
-                      <td className="px-3 py-2.5 tabular-nums">{r.scheduled}</td>
-                      <td className="px-3 py-2.5 tabular-nums">{r.attended}</td>
-                      <td className="px-3 py-2.5 tabular-nums">{r.late}</td>
-                      <td className="px-3 py-2.5 tabular-nums">{r.overtime}</td>
-                      <td className="px-3 py-2.5"><Badge tone={pct >= 90 ? "green" : pct >= 85 ? "gold" : "red"}>{pct}%</Badge></td>
-                    </tr>
+                    <li
+                      key={branch.name}
+                      className="flex items-center gap-3 text-sm"
+                    >
+                      <span
+                        className={`grid size-6 place-items-center rounded-full text-xs font-bold ${index === 0
+                            ? "bg-gold-400 text-navy-900"
+                            : "bg-white/10"
+                          }`}
+                      >
+                        {index + 1}
+                      </span>
+
+                      <span className="w-28 truncate">{branch.name}</span>
+
+                      <span className="glass-inset h-2 flex-1 overflow-hidden rounded-full">
+                        <span
+                          className="block h-full rounded-full bg-gold-400"
+                          style={{ width: `${share}%` }}
+                        />
+                      </span>
+
+                      <b className="w-8 text-right tabular-nums">
+                        {branch.value}
+                      </b>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
+            </ol>
+          ) : (
+            <p className="py-6 text-center text-sm text-white/45">
+              No branch employee data available.
+            </p>
+          )}
+        </GlassCard>
+
+        <GlassCard
+          className="col-span-12 md:col-span-6"
+          delay={280}
+          title="Attendance coverage"
+          icon={<BarChart3 size={15} />}
+        >
+          <div className="space-y-3">
+            {data.coverage.map((point, index) => (
+              <div key={`${point.label}-${index}`}>
+                <div className="mb-1 flex justify-between text-xs">
+                  <span className="text-white/65">{point.label}</span>
+                  <span className="tabular-nums">{point.value}%</span>
+                </div>
+
+                <div className="glass-inset h-2 overflow-hidden rounded-full">
+                  <div
+                    className="h-full rounded-full bg-gold-400"
+                    style={{ width: `${Math.min(point.value, 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
+        </GlassCard>
+
+        <GlassCard
+          className="col-span-12 md:col-span-6 !border-gold-400/40"
+          delay={340}
+          title="Ora operational brief"
+          icon={<Sparkles size={15} />}
+        >
+          {data.brief.length > 0 ? (
+            <ul className="space-y-3 text-sm text-white/75">
+              {data.brief.map((item, index) => (
+                <li key={index}>• {item}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-white/45">
+              No operational summary is available.
+            </p>
+          )}
+        </GlassCard>
+
+        <GlassCard
+          className="col-span-12"
+          delay={400}
+          title="Today's attendance activity"
+        >
+          {data.activity.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-white/45">
+                    {[
+                      "Time",
+                      "Employee",
+                      "Branch",
+                      "Activity",
+                      "Status",
+                    ].map((heading) => (
+                      <th
+                        key={heading}
+                        className="px-3 pb-3 font-medium"
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {data.activity.map((record, index) => (
+                    <tr
+                      key={`${record.employee}-${record.time}-${index}`}
+                      className="border-t border-white/[0.06]"
+                    >
+                      <td className="px-3 py-3 tabular-nums">
+                        {record.time}
+                      </td>
+                      <td className="px-3 py-3 font-medium">
+                        {record.employee}
+                      </td>
+                      <td className="px-3 py-3 text-white/65">
+                        {record.branch}
+                      </td>
+                      <td className="px-3 py-3 text-white/70">
+                        {record.action}
+                      </td>
+                      <td className="px-3 py-3">
+                        <Badge
+                          tone={
+                            record.status === "late" ? "red" : "green"
+                          }
+                        >
+                          {record.status === "late" ? "Late" : "On time"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="py-6 text-center text-sm text-white/45">
+              No clock-ins recorded today.
+            </p>
+          )}
         </GlassCard>
       </div>
     </div>

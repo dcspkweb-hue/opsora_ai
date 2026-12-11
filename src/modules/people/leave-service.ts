@@ -1,26 +1,84 @@
-
 import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
 
+type PeopleRole = "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE";
+
 export const leaveDecisionInput = z.object({
     status: z.enum(["APPROVED", "REJECTED"]),
 });
 
+async function getManagerLocationIds(userId: string, companyId: string) {
+    const scopes = await db.managerScope.findMany({
+        where: {
+            userId,
+            location: { companyId },
+        },
+        select: { locationId: true },
+    });
+
+    return scopes.map((scope) => scope.locationId);
+}
+
 /**
- * List leave requests for one organization.
- * Pass employeeId to restrict results to a single employee.
+ * List leave requests within the active company's access scope.
  */
 export async function listLeaveRequests(
     companyId: string,
+    role: PeopleRole,
+    userId: string,
     employeeId?: string,
 ) {
+    if (role === "EMPLOYEE") {
+        if (!employeeId) return [];
+
+        return db.leaveRequest.findMany({
+            where: { companyId, employeeId },
+            include: {
+                employee: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                    },
+                },
+            },
+            orderBy: [
+                { createdAt: "desc" },
+                { startDate: "asc" },
+            ],
+        });
+    }
+
+    if (role === "MANAGER") {
+        const locationIds = await getManagerLocationIds(userId, companyId);
+
+        return db.leaveRequest.findMany({
+            where: {
+                companyId,
+                employee: {
+                    locationId: { in: locationIds },
+                },
+            },
+            include: {
+                employee: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                    },
+                },
+            },
+            orderBy: [
+                { createdAt: "desc" },
+                { startDate: "asc" },
+            ],
+        });
+    }
+
     return db.leaveRequest.findMany({
-        where: {
-            companyId,
-            ...(employeeId ? { employeeId } : {}),
-        },
+        where: { companyId },
         include: {
             employee: {
                 select: {
@@ -38,35 +96,36 @@ export async function listLeaveRequests(
 }
 
 /**
- * Approve or reject a pending request belonging to the active company.
- * The conditional update prevents two managers from deciding the same
- * request concurrently.
+ * Approve or reject a pending request within the actor's company
+ * and branch permissions. The status change and audit record are atomic.
  */
 export async function decideLeaveRequest(
     companyId: string,
+    userId: string,
+    role: PeopleRole,
     leaveRequestId: string,
     status: z.infer<typeof leaveDecisionInput>["status"],
 ) {
-    const result = await db.leaveRequest.updateMany({
-        where: {
-            id: leaveRequestId,
-            companyId,
-            status: "PENDING",
-        },
-        data: {
-            status,
-        },
-    });
+    const managerLocationIds =
+        role === "MANAGER"
+            ? await getManagerLocationIds(userId, companyId)
+            : [];
 
-    if (result.count === 0) {
-        const existing = await db.leaveRequest.findFirst({
+    return db.$transaction(async (tx) => {
+        const existing = await tx.leaveRequest.findFirst({
             where: {
                 id: leaveRequestId,
                 companyId,
             },
-            select: {
-                id: true,
-                status: true,
+            include: {
+                employee: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        locationId: true,
+                    },
+                },
             },
         });
 
@@ -74,63 +133,84 @@ export async function decideLeaveRequest(
             throw new ApiError(404, "Leave request not found");
         }
 
-        throw new ApiError(
-            409,
-            "This leave request has already been processed",
-        );
-    }
+        if (
+            role === "MANAGER" &&
+            (!existing.employee.locationId ||
+                !managerLocationIds.includes(existing.employee.locationId))
+        ) {
+            // Do not reveal requests outside this manager's assigned branches.
+            throw new ApiError(404, "Leave request not found");
+        }
 
-    const updatedRequest = await db.leaveRequest.findFirst({
-        where: {
-            id: leaveRequestId,
-            companyId,
-        },
-        include: {
-            employee: {
-                select: {
-                    id: true,
-                    firstName: true,
-                    lastName: true,
+        if (existing.status !== "PENDING") {
+            throw new ApiError(
+                409,
+                "This leave request has already been processed",
+            );
+        }
+
+        const result = await tx.leaveRequest.updateMany({
+            where: {
+                id: leaveRequestId,
+                companyId,
+                status: "PENDING",
+                ...(role === "MANAGER"
+                    ? {
+                        employee: {
+                            is: {
+                                locationId: {
+                                    in: managerLocationIds,
+                                },
+                            },
+                        },
+                    }
+                    : {}),
+            },
+            data: { status },
+        });
+
+        if (result.count !== 1) {
+            throw new ApiError(
+                409,
+                "This leave request has already been processed or is no longer accessible",
+            );
+        }
+
+        await tx.auditLog.create({
+            data: {
+                companyId,
+                userId,
+                action:
+                    status === "APPROVED"
+                        ? "leave.approve"
+                        : "leave.reject",
+                entity: "LeaveRequest",
+                entityId: leaveRequestId,
+                before: { status: existing.status },
+                after: { status },
+            },
+        });
+
+        const updatedRequest = await tx.leaveRequest.findFirst({
+            where: {
+                id: leaveRequestId,
+                companyId,
+            },
+            include: {
+                employee: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                    },
                 },
             },
-        },
+        });
+
+        if (!updatedRequest) {
+            throw new ApiError(404, "Leave request not found");
+        }
+
+        return updatedRequest;
     });
-
-    if (!updatedRequest) {
-        throw new ApiError(404, "Leave request not found");
-    }
-
-    return updatedRequest;
 }
-
-// import "server-only";
-// import { db } from "@/server/db";
-
-// /**
-//  * List leave requests for one organization.
-//  * Pass employeeId to restrict results to a single employee.
-//  */
-// export async function listLeaveRequests(
-//     companyId: string,
-//     employeeId?: string,
-// ) {
-//     return db.leaveRequest.findMany({
-//         where: {
-//             companyId,
-//             ...(employeeId ? { employeeId } : {}),
-//         },
-//         include: {
-//             employee: {
-//                 select: {
-//                     id: true,
-//                     firstName: true,
-//                     lastName: true,
-//                 },
-//             },
-//         },
-//         orderBy: [
-//             { createdAt: "desc" },
-//             { startDate: "asc" },
-//         ],
-//     });
-// }

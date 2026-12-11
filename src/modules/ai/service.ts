@@ -13,7 +13,7 @@ export const chatInput = z.object({ message: z.string().min(1).max(1000) });
 export type OraReply = { answer: string; provider: "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
 export async function askOra(session: Session, message: string): Promise<OraReply> {
-  const data = await getDashboard(session.company);
+  const data = await getDashboard(session);
   const ai = await askClaude(message, JSON.stringify(data), session);
   if (ai) return { answer: ai, provider: "anthropic", actions: [{ label: "Open Insights", href: "/insights" }] };
   return rules(message, data);
@@ -21,10 +21,28 @@ export async function askOra(session: Session, message: string): Promise<OraRepl
 
 function rules(q: string, d: Awaited<ReturnType<typeof getDashboard>>): OraReply {
   const t = q.toLowerCase();
-  if (/(late|delay)/.test(t)) return { answer: `${d.kpis[1].value} late arrivals today, ${Math.abs(d.kpis[1].delta)}% fewer than the 7-day average.`, provider: "rules", actions: [{ label: "Attendance", href: "/shifts" }] };
+  // if (/(late|delay)/.test(t)) return { answer: `${d.kpis[1].value} late arrivals today, ${Math.abs(d.kpis[1].delta)}% fewer than the 7-day average.`, provider: "rules", actions: [{ label: "Attendance", href: "/shifts" }] };
+  if (/(late|delay)/.test(t)) {
+    return {
+      answer: `${d.kpis[1].value} late arrivals recorded today.`,
+      provider: "rules",
+      actions: [{ label: "Attendance", href: "/shifts" }],
+    };
+  }
   if (/(shift|cover|uncovered|roster)/.test(t)) return { answer: d.alerts.filter((a) => a.href === "/shifts").map((a) => `${a.title}: ${a.detail}`).join("\n"), provider: "rules", actions: [{ label: "Open Shifts", href: "/shifts" }] };
   if (/(train|course|certificate)/.test(t)) return { answer: `Training completion is ${d.kpis[3].value}%. ${d.alerts.find((a) => a.href === "/academy")?.title ?? ""}.`, provider: "rules", actions: [{ label: "Open Academy", href: "/academy" }] };
-  if (/(branch|location)/.test(t)) return { answer: d.branchShare.map((b) => `${b.name}: ${b.value}% of staff hours`).join(" · "), provider: "rules", actions: [{ label: "Open Insights", href: "/insights" }] };
+  // if (/(branch|location)/.test(t)) return { answer: d.branchShare.map((b) => `${b.name}: ${b.value}% of staff hours`).join(" · "), provider: "rules", actions: [{ label: "Open Insights", href: "/insights" }] };
+  if (/(branch|location)/.test(t)) {
+    return {
+      answer: d.branchShare.length
+        ? d.branchShare
+          .map((branch) => `${branch.name}: ${branch.value} active employees`)
+          .join("\n")
+        : "No branch employee data is available for your assigned scope.",
+      provider: "rules",
+      actions: [{ label: "Open Insights", href: "/insights" }],
+    };
+  }
   return { answer: ["Good morning! Today's brief:", ...d.brief.map((b) => `• ${b}`)].join("\n"), provider: "rules", actions: [{ label: "Command Centre", href: "/dashboard" }] };
 }
 
