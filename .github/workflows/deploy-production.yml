@@ -1,4 +1,4 @@
-name: Deploy Production (Railway)
+name: Production Checks & Migrations (Railway)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   deploy-production:
-    name: Migrate & Deploy to Railway
+    name: Checks & Migrate Production DB
     runs-on: ubuntu-latest
 
     steps:
@@ -52,10 +52,3 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: npx prisma migrate deploy
-
-      - name: Deploy to Railway
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: |
-          npm install -g @railway/cli
-          railway up --detach
