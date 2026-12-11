@@ -42,7 +42,18 @@ async function main() {
   const dep = (n: string) => deps.find((d) => d.name === n)!.id;
 
   const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
-  const mkUser = (email: string, role: Role) => prisma.user.create({ data: { companyId, email, passwordHash: hash, role } });
+  const mkUser = (email: string, role: Role) =>
+    prisma.user.create({
+      data: {
+        companyId,
+        email,
+        passwordHash: hash,
+        role,
+        memberships: {
+          create: { companyId, role, isActive: true },
+        },
+      },
+    });
 
   // People with logins
   const owner = await prisma.employee.create({
