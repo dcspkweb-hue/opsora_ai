@@ -31,12 +31,14 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
   const [tab, setTab] = useState<TabId>("roster");
   const [branch, setBranch] = useState("All branches");
   const [shifts, setShifts] = useState<RosterShift[]>(data.shifts);
+  const [prevDataShifts, setPrevDataShifts] = useState(data.shifts);
   const [week, setWeek] = useState(0);
   const [draft, setDraft] = useState<Partial<RosterShift> | null>(null);
 
-  useEffect(() => {
+  if (data.shifts !== prevDataShifts) {
+    setPrevDataShifts(data.shifts);
     setShifts(data.shifts);
-  }, [data.shifts]);
+  }
 
   const open = shifts.filter((s) => !s.employeeId);
   const employees = data.employees.filter((e) => branch === "All branches" || e.branch === branch);

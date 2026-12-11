@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --test tests/app-data.test.ts",
+    "smoke": "node scripts/smoke.mjs",
     "db:up": "docker compose up -d db",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",

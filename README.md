@@ -52,6 +52,8 @@ Demo logins use the password **`Opsora@123`**: `owner@demo.pk`, `manager@demo.pk
 | `npm run dev` | Dev server with Turbopack |
 | `npm run build` / `npm start` | Production build (Turbopack) / serve |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm test` | Run unit and data-integrity tests |
+| `npm run smoke` | Start a local dev server and smoke-test the login and protected-page flow |
 | `npm run db:push` · `db:migrate` · `db:seed` · `db:studio` | Prisma helpers |
 
 ## API (v1)
