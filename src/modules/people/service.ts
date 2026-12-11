@@ -236,3 +236,170 @@ export async function updateEmployee(
   const { monthlySalary: _salary, ...safeEmployee } = updatedEmployee;
   return safeEmployee;
 }
+
+export const linkEmployeeInput = z.object({
+  userId: z.string().min(1),
+});
+
+export async function linkEmployeeToUser(
+  companyId: string,
+  actorUserId: string,
+  role: PeopleRole,
+  employeeId: string,
+  input: z.infer<typeof linkEmployeeInput>,
+) {
+  if (!canManageAll(role)) {
+    throw new ApiError(403, "Only owners and admins can link employee accounts");
+  }
+
+  try {
+    return await db.$transaction(async (tx) => {
+      const employee = await tx.employee.findFirst({
+        where: { id: employeeId, companyId },
+        select: {
+          id: true,
+          userId: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+        },
+      });
+
+      if (!employee) {
+        throw new ApiError(404, "Employee not found");
+      }
+
+      if (employee.userId) {
+        throw new ApiError(409, "This employee is already linked to an account");
+      }
+
+      const membership = await tx.organizationMember.findFirst({
+        where: {
+          userId: input.userId,
+          companyId,
+          isActive: true,
+          user: {
+            isActive: true,
+            emailVerifiedAt: { not: null },
+          },
+        },
+        select: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+      });
+
+      if (!membership) {
+        throw new ApiError(
+          404,
+          "No active, verified account membership was found in this company",
+        );
+      }
+
+      const targetUser = membership.user;
+
+      if (
+        employee.email &&
+        employee.email.trim().toLowerCase() !==
+        targetUser.email.trim().toLowerCase()
+      ) {
+        throw new ApiError(
+          400,
+          "Employee email does not match the selected account email",
+        );
+      }
+
+      const existingLink = await tx.employee.findFirst({
+        where: {
+          userId: targetUser.id,
+          companyId,
+        },
+        select: { id: true },
+      });
+
+      if (existingLink) {
+        throw new ApiError(
+          409,
+          "This account is already linked to another employee in this company",
+        );
+      }
+
+      const linkResult = await tx.employee.updateMany({
+        where: {
+          id: employee.id,
+          companyId,
+          userId: null,
+        },
+        data: {
+          userId: targetUser.id,
+        },
+      });
+
+      if (linkResult.count !== 1) {
+        throw new ApiError(
+          409,
+          "This employee has already been linked to an account",
+        );
+      }
+
+      const updatedEmployee = await tx.employee.findFirst({
+        where: {
+          id: employee.id,
+          companyId,
+          userId: targetUser.id,
+        },
+        select: {
+          id: true,
+          userId: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+        },
+      });
+
+      if (!updatedEmployee) {
+        throw new ApiError(409, "Employee account linking could not be confirmed");
+      }
+
+      await tx.auditLog.create({
+        data: {
+          companyId,
+          userId: actorUserId,
+          action: "employee.account.link",
+          entity: "Employee",
+          entityId: employee.id,
+          before: { userId: null },
+          after: { userId: targetUser.id },
+        },
+      });
+
+      return {
+        employee: updatedEmployee,
+        account: {
+          id: targetUser.id,
+          name: targetUser.name,
+          email: targetUser.email,
+        },
+      };
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      throw new ApiError(
+        409,
+        "This account is already linked to an employee in this company",
+      );
+    }
+
+    throw error;
+  }
+}
