@@ -8,8 +8,11 @@ import {
 import { route } from "@/server/http";
 
 /** GET /api/v1/reviews — role-scoped feedback. */
-export const GET = route(async ({ session }) => listReviews(session));
+export const GET = route(async ({ req, session }) => {
+    const cycleId = new URL(req.url).searchParams.get("cycleId")?.trim() || undefined;
 
+    return listReviews(session, cycleId);
+});
 /** POST /api/v1/reviews — submit peer, recognition or manager feedback. */
 export const POST = route(async ({ req, session }) => {
     const input = createReviewInput.parse(await req.json());

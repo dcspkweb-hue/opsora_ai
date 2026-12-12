@@ -206,7 +206,7 @@ export async function getPulseStats(session: Session) {
  * MANAGER: reviews for employees in assigned branches.
  * EMPLOYEE: reviews addressed to themselves, with reviewer identity omitted.
  */
-export async function listReviews(session: Session) {
+export async function listReviews(session: Session, cycleId?: string) {
   const { companyId, role, userId, employeeId } = session;
 
   if (role === "EMPLOYEE") {
@@ -216,10 +216,12 @@ export async function listReviews(session: Session) {
       where: {
         companyId,
         revieweeId: employeeId,
+        ...(cycleId ? { cycleId } : {}),
       },
       select: {
         id: true,
         revieweeId: true,
+        cycleId: true,
         type: true,
         rating: true,
         strengths: true,
@@ -253,6 +255,7 @@ export async function listReviews(session: Session) {
   return db.review.findMany({
     where: {
       companyId,
+      ...(cycleId ? { cycleId } : {}),
       ...(locationIds
         ? { reviewee: { locationId: { in: locationIds } } }
         : {}),
@@ -395,6 +398,8 @@ export async function createReview(
         companyId,
         startsAt: { lte: now },
         endsAt: { gte: now },
+        closedAt: null,
+        isArchived: false,
       },
       select: { id: true },
     });

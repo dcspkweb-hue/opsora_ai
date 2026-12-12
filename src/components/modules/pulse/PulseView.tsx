@@ -80,6 +80,7 @@ export function PulseView({
   goalRecipients,
   pulseStats,
   reviewCycles,
+  selectedCycleId,
   role,
 }: {
   feedback: FeedbackItem[];
@@ -98,8 +99,14 @@ export function PulseView({
     name: string;
     startsAt: string;
     endsAt: string;
+    closedAt: string | null;
+    isArchived: boolean;
+    archivedAt: string | null;
     reviewsCount: number | null;
+    employeesReviewed: number | null;
+    eligibleEmployees: number | null;
   }[];
+  selectedCycleId: string;
   role: PulseRole;
 }) {
   const toast = useToast();
@@ -117,10 +124,72 @@ export function PulseView({
   const [saving, setSaving] = useState(false);
   const [managingCycles, setManagingCycles] = useState(false);
   const [savingCycle, setSavingCycle] = useState(false);
+  const [closingCycleId, setClosingCycleId] = useState<string | null>(null);
+  const [archivingCycleId, setArchivingCycleId] = useState<string | null>(null);
   const [cycleName, setCycleName] = useState("");
   const [cycleStart, setCycleStart] = useState("");
   const [cycleEnd, setCycleEnd] = useState("");
   const [form, setForm] = useState(defaultForm);
+
+  const closeCycle = async (cycleId: string) => {
+    if (!window.confirm("Close this review cycle? New reviews will no longer be accepted.")) {
+      return;
+    }
+
+    setClosingCycleId(cycleId);
+
+    try {
+      const response = await fetch(
+        `/api/v1/review-cycles/${cycleId}/close`,
+        { method: "POST" },
+      );
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to close review cycle");
+      }
+
+      toast("Review cycle closed successfully");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Unable to close review cycle",
+      );
+    } finally {
+      setClosingCycleId(null);
+    }
+  };
+
+  const archiveCycle = async (cycleId: string) => {
+    if (!window.confirm("Archive this closed review cycle?")) {
+      return;
+    }
+
+    setArchivingCycleId(cycleId);
+
+    try {
+      const response = await fetch(
+        `/api/v1/review-cycles/${cycleId}/archive`,
+        { method: "POST" },
+      );
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to archive review cycle");
+      }
+
+      toast("Review cycle archived successfully");
+      router.refresh();
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Unable to archive review cycle",
+      );
+    } finally {
+      setArchivingCycleId(null);
+    }
+  };
 
   const give = async () => {
     if (!form.to || !form.good.trim()) return;
@@ -341,52 +410,82 @@ export function PulseView({
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 xl:col-span-8">
           {tab === "feedback" && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {feedback.length === 0 && (
-                <GlassCard className="md:col-span-2">
-                  <p className="text-sm text-white/60">
-                    No feedback available yet.
+            <div className="space-y-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Review feedback</h3>
+                  <p className="text-xs text-white/50">
+                    Filter submitted feedback by review cycle.
                   </p>
-                </GlassCard>
-              )}
+                </div>
 
-              {feedback.map((f, i) => (
-                <GlassCard
-                  key={f.id}
-                  delay={100 + i * 70}
-                  className={cn(
-                    f.type === "Recognition" && "!border-gold-400/50",
-                  )}
-                  bodyClassName="space-y-2"
+                <Select
+                  value={selectedCycleId}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    router.push(
+                      value
+                        ? `/pulse?cycleId=${encodeURIComponent(value)}`
+                        : "/pulse",
+                    );
+                  }}
+                  className="w-full sm:w-64"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <Avatar name={f.to} size={36} />
-                      <div className="leading-tight">
-                        <b className="text-sm">{f.to}</b>
-                        <p className="text-xs text-white/50">
-                          from {f.from} · {f.when}
-                        </p>
-                      </div>
-                    </div>
-                    <Badge tone={typeTone[f.type]}>
-                      {f.type === "Recognition" && <Award size={11} />}
-                      {f.type}
-                    </Badge>
-                  </div>
-                  <Stars value={f.rating} size={14} />
-                  <p className="text-sm">
-                    <span className="text-emerald-300">Went well:</span>{" "}
-                    <span className="text-white/80">{f.good}</span>
-                  </p>
-                  {f.better && (
-                    <p className="text-sm">
-                      <span className="text-gold-300">To improve:</span>{" "}
-                      <span className="text-white/80">{f.better}</span>
+                  <option value="">All review cycles</option>
+                  {reviewCycles.map((cycle) => (
+                    <option key={cycle.id} value={cycle.id}>
+                      {cycle.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {feedback.length === 0 && (
+                  <GlassCard className="md:col-span-2">
+                    <p className="text-sm text-white/60">
+                      No feedback available yet.
                     </p>
-                  )}
-                </GlassCard>
-              ))}
+                  </GlassCard>
+                )}
+
+                {feedback.map((f, i) => (
+                  <GlassCard
+                    key={f.id}
+                    delay={100 + i * 70}
+                    className={cn(
+                      f.type === "Recognition" && "!border-gold-400/50",
+                    )}
+                    bodyClassName="space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={f.to} size={36} />
+                        <div className="leading-tight">
+                          <b className="text-sm">{f.to}</b>
+                          <p className="text-xs text-white/50">
+                            from {f.from} · {f.when}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge tone={typeTone[f.type]}>
+                        {f.type === "Recognition" && <Award size={11} />}
+                        {f.type}
+                      </Badge>
+                    </div>
+                    <Stars value={f.rating} size={14} />
+                    <p className="text-sm">
+                      <span className="text-emerald-300">Went well:</span>{" "}
+                      <span className="text-white/80">{f.good}</span>
+                    </p>
+                    {f.better && (
+                      <p className="text-sm">
+                        <span className="text-gold-300">To improve:</span>{" "}
+                        <span className="text-white/80">{f.better}</span>
+                      </p>
+                    )}
+                  </GlassCard>
+                ))}
+              </div>
             </div>
           )}
 
@@ -577,12 +676,15 @@ export function PulseView({
                 const startsAt = new Date(cycle.startsAt);
                 const endsAt = new Date(cycle.endsAt);
 
-                const status =
-                  now < startsAt
-                    ? "Upcoming"
-                    : now > endsAt
-                      ? "Completed"
-                      : "Active";
+                const status = cycle.isArchived
+                  ? "Archived"
+                  : cycle.closedAt
+                    ? "Closed"
+                    : now < startsAt
+                      ? "Upcoming"
+                      : now > endsAt
+                        ? "Completed"
+                        : "Active";
 
                 return (
                   <div
@@ -608,10 +710,71 @@ export function PulseView({
                       {startsAt.toLocaleDateString()} – {endsAt.toLocaleDateString()}
                     </p>
 
-                    {cycle.reviewsCount !== null && (
-                      <p className="mt-2 text-xs text-white/70">
-                        {cycle.reviewsCount} submitted reviews
-                      </p>
+                    {cycle.reviewsCount !== null &&
+                      cycle.employeesReviewed !== null &&
+                      cycle.eligibleEmployees !== null && (
+                        <div className="mt-3 space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-white/70">
+                              {cycle.reviewsCount} submitted reviews
+                            </span>
+                            <span className="text-white/70">
+                              {cycle.employeesReviewed}/{cycle.eligibleEmployees} employees reviewed
+                            </span>
+                          </div>
+
+                          <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-gold-400 transition-all"
+                              style={{
+                                width: `${cycle.eligibleEmployees > 0
+                                  ? Math.min(
+                                    100,
+                                    (cycle.employeesReviewed / cycle.eligibleEmployees) * 100,
+                                  )
+                                  : 0
+                                  }%`,
+                              }}
+                            />
+                          </div>
+
+                          <p className="text-right text-[11px] text-white/45">
+                            {cycle.eligibleEmployees > 0
+                              ? `${Math.round(
+                                (cycle.employeesReviewed / cycle.eligibleEmployees) * 100,
+                              )}% employee participation`
+                              : "No eligible employees"}
+                          </p>
+                        </div>
+                      )}
+                    {(role === "OWNER" || role === "ADMIN") && (
+                      <div className="mt-3 flex justify-end gap-2">
+                        {status === "Completed" && !cycle.closedAt && !cycle.isArchived && (
+                          <Button
+                            variant="gold"
+                            className="px-3 py-1.5 text-xs"
+                            disabled={closingCycleId === cycle.id}
+                            onClick={() => closeCycle(cycle.id)}
+                          >
+                            {closingCycleId === cycle.id
+                              ? "Closing..."
+                              : "Close cycle"}
+                          </Button>
+                        )}
+
+                        {cycle.closedAt && !cycle.isArchived && (
+                          <Button
+                            variant="gold"
+                            className="px-3 py-1.5 text-xs"
+                            disabled={archivingCycleId === cycle.id}
+                            onClick={() => archiveCycle(cycle.id)}
+                          >
+                            {archivingCycleId === cycle.id
+                              ? "Archiving..."
+                              : "Archive cycle"}
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );

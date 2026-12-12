@@ -20,12 +20,20 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
 import { Field, Input, Select, Tabs, useToast } from "@/components/ui/kit";
 
+import {
+  formatAuditAction,
+  formatAuditEntity,
+  formatAuditField,
+  formatAuditValue,
+} from "@/lib/audit-log-utils";
+
 const tabs = [
   { id: "company", label: "Company" },
   { id: "branches", label: "Branches" },
   { id: "roles", label: "Roles & access" },
   { id: "invitations", label: "Invitations" },
   { id: "integrations", label: "Integrations" },
+  { id: "audit-logs", label: "Audit Logs" },
 ] as const;
 
 type TabId = (typeof tabs)[number]["id"];
@@ -90,6 +98,21 @@ type Invitation = {
   revokedAt: string | null;
   createdAt: string;
   invitedBy: {
+    name: string | null;
+    email: string;
+  } | null;
+};
+
+type AuditLog = {
+  id: string;
+  userId: string | null;
+  action: string;
+  entity: string;
+  entityId: string;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+  user: {
     name: string | null;
     email: string;
   } | null;
@@ -165,6 +188,9 @@ export function SettingsView({
   const [managerScopesError, setManagerScopesError] = useState("");
 
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLogsLoading, setAuditLogsLoading] = useState(false);
+  const [auditLogsError, setAuditLogsError] = useState("");
   const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
   const [invitationsError, setInvitationsError] = useState("");
@@ -329,6 +355,46 @@ export function SettingsView({
     }
 
     loadInvitations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, canManage]);
+
+  useEffect(() => {
+    if (tab !== "audit-logs" || !canManage) return;
+
+    let cancelled = false;
+
+    async function loadAuditLogs() {
+      try {
+        setAuditLogsLoading(true);
+        setAuditLogsError("");
+
+        const response = await fetch("/api/v1/settings/audit-logs");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result?.error || "Could not load audit logs.");
+        }
+
+        if (!cancelled) {
+          setAuditLogs(result);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setAuditLogsError(
+            err instanceof Error ? err.message : "Could not load audit logs.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setAuditLogsLoading(false);
+        }
+      }
+    }
+
+    loadAuditLogs();
 
     return () => {
       cancelled = true;
@@ -762,8 +828,11 @@ export function SettingsView({
 
   return (
     <div className="space-y-4">
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
-
+      <Tabs
+        tabs={canManage ? tabs : tabs.filter((item) => item.id !== "audit-logs")}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === "company" && (
         <GlassCard
           title="Company profile"
@@ -1572,6 +1641,111 @@ export function SettingsView({
         </div>
       )}
 
+      {tab === "audit-logs" && canManage && (
+        <GlassCard
+          title="Audit Logs"
+          icon={<Shield size={15} />}
+        >
+          <p className="mb-4 text-sm text-white/50">
+            Recent activity and changes across your workspace.
+            Showing the latest 100 records.
+          </p>
+
+          {auditLogsLoading ? (
+            <p className="text-sm text-white/50">Loading audit logs...</p>
+          ) : auditLogsError ? (
+            <p className="text-sm text-red-400">{auditLogsError}</p>
+          ) : auditLogs.length === 0 ? (
+            <p className="text-sm text-white/50">
+              No audit records found.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {auditLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-all text-sm font-semibold text-white">
+                        {formatAuditAction(log.action)}
+                      </p>
+                      <p className="mt-1 text-xs text-white/50">
+                        {log.user?.name || log.user?.email || "System"}
+                        {" · "}
+                        {formatAuditEntity(log.entity)}
+                        {" · "}
+                        ID: {log.entityId}
+                      </p>
+                    </div>
+
+                    <span className="shrink-0 text-xs text-white/40">
+                      {new Date(log.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  {(log.before !== null || log.after !== null) && (
+                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                      {(
+                        [
+                          { label: "Before", value: log.before },
+                          { label: "After", value: log.after },
+                        ] as const
+                      ).map(({ label, value }) => {
+                        if (value === null) return null;
+
+                        const entries =
+                          typeof value === "object" && !Array.isArray(value)
+                            ? Object.entries(value as Record<string, unknown>)
+                            : [["Details", value] as [string, unknown]];
+
+                        return (
+                          <div
+                            key={label}
+                            className="rounded-lg border border-white/10 bg-black/10 p-3"
+                          >
+                            <p className="mb-2 text-xs font-semibold text-white/60">
+                              {label}
+                            </p>
+
+                            <div className="space-y-2">
+                              {entries.map(([field, fieldValue]) => (
+                                <div
+                                  key={field}
+                                  className="flex flex-col gap-1 border-b border-white/5 pb-2 last:border-0 last:pb-0 sm:flex-row sm:justify-between"
+                                >
+                                  <span className="text-xs text-white/45">
+                                    {formatAuditField(field)}
+                                  </span>
+
+                                  <span className="break-words text-xs font-medium text-white/85 sm:text-right">
+                                    {formatAuditValue(fieldValue, field)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+
+                            <details className="mt-3 border-t border-white/10 pt-2">
+                              <summary className="cursor-pointer text-xs text-white/40 hover:text-white/70">
+                                View raw data
+                              </summary>
+
+                              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 text-xs text-white/55">
+                                {JSON.stringify(value, null, 2)}
+                              </pre>
+                            </details>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </GlassCard>
+      )}
       <p className="text-center text-xs text-white/35">
         {brand.product} · {brand.company}
       </p>
