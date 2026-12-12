@@ -26,6 +26,7 @@ export type CreateReviewCycleInput = z.infer<
 
 
 
+
 export async function listReviewCycles(session: Session) {
     const { companyId, role } = session;
     const canViewCounts = role === "OWNER" || role === "ADMIN";
@@ -41,31 +42,86 @@ export async function listReviewCycles(session: Session) {
             name: cycle.name,
             startsAt: cycle.startsAt,
             endsAt: cycle.endsAt,
+            closedAt: cycle.closedAt,
+            isArchived: cycle.isArchived,
+            archivedAt: cycle.archivedAt,
             reviewsCount: null as number | null,
+            employeesReviewed: null as number | null,
+            eligibleEmployees: null as number | null,
         }));
     }
 
-    const counts = await db.review.groupBy({
-        by: ["cycleId"],
-        where: {
-            companyId,
-            cycleId: { in: cycles.map((cycle) => cycle.id) },
-        },
-        _count: { id: true },
-    });
+    if (cycles.length === 0) {
+        return [];
+    }
+
+    const [counts, reviewedEmployees, eligibleEmployees] =
+        await Promise.all([
+            db.review.groupBy({
+                by: ["cycleId"],
+                where: {
+                    companyId,
+                    cycleId: { in: cycles.map((cycle) => cycle.id) },
+                },
+                _count: { id: true },
+            }),
+
+            db.review.findMany({
+                where: {
+                    companyId,
+                    cycleId: { in: cycles.map((cycle) => cycle.id) },
+                    reviewee: {
+                        status: {
+                            in: ["ACTIVE", "ON_LEAVE"],
+                        },
+                    },
+                },
+                select: {
+                    cycleId: true,
+                    revieweeId: true,
+                },
+                distinct: ["cycleId", "revieweeId"],
+            }),
+
+            db.employee.count({
+                where: {
+                    companyId,
+                    status: {
+                        in: ["ACTIVE", "ON_LEAVE"],
+                    },
+                },
+            }),
+        ]);
 
     const countByCycle = new Map(
         counts.map((item) => [item.cycleId, item._count.id]),
     );
+
+    const employeesByCycle = new Map<string, number>();
+
+    for (const review of reviewedEmployees) {
+        if (!review.cycleId) continue;
+
+        employeesByCycle.set(
+            review.cycleId,
+            (employeesByCycle.get(review.cycleId) ?? 0) + 1,
+        );
+    }
 
     return cycles.map((cycle) => ({
         id: cycle.id,
         name: cycle.name,
         startsAt: cycle.startsAt,
         endsAt: cycle.endsAt,
+        closedAt: cycle.closedAt,
+        isArchived: cycle.isArchived,
+        archivedAt: cycle.archivedAt,
         reviewsCount: countByCycle.get(cycle.id) ?? 0,
+        employeesReviewed: employeesByCycle.get(cycle.id) ?? 0,
+        eligibleEmployees,
     }));
 }
+
 
 
 
@@ -117,5 +173,122 @@ export async function createReviewCycle(
         });
 
         return cycle;
+    });
+}
+
+export async function closeReviewCycle(
+    session: Session,
+    cycleId: string,
+) {
+    const { companyId, userId, role } = session;
+
+    if (!canManageCycles(role)) {
+        throw new ApiError(403, "You cannot close review cycles");
+    }
+
+    const cycle = await db.reviewCycle.findFirst({
+        where: { id: cycleId, companyId },
+    });
+
+    if (!cycle) {
+        throw new ApiError(404, "Review cycle not found");
+    }
+
+    if (cycle.closedAt) {
+        throw new ApiError(409, "Review cycle is already closed");
+    }
+
+    if (cycle.isArchived) {
+        throw new ApiError(409, "Archived review cycles cannot be closed");
+    }
+
+    if (cycle.endsAt > new Date()) {
+        throw new ApiError(409, "Only completed review cycles can be closed");
+    }
+
+    return db.$transaction(async (tx) => {
+        const closedAt = new Date();
+
+        const updated = await tx.reviewCycle.update({
+            where: { id: cycle.id },
+            data: { closedAt },
+        });
+
+        await tx.auditLog.create({
+            data: {
+                companyId,
+                userId,
+                action: "pulse.review_cycle.close",
+                entity: "ReviewCycle",
+                entityId: cycle.id,
+                before: {
+                    closedAt: null,
+                },
+                after: {
+                    closedAt: closedAt.toISOString(),
+                },
+            },
+        });
+
+        return updated;
+    });
+}
+
+export async function archiveReviewCycle(
+    session: Session,
+    cycleId: string,
+) {
+    const { companyId, userId, role } = session;
+
+    if (!canManageCycles(role)) {
+        throw new ApiError(403, "You cannot archive review cycles");
+    }
+
+    const cycle = await db.reviewCycle.findFirst({
+        where: { id: cycleId, companyId },
+    });
+
+    if (!cycle) {
+        throw new ApiError(404, "Review cycle not found");
+    }
+
+    if (!cycle.closedAt) {
+        throw new ApiError(409, "Close the review cycle before archiving it");
+    }
+
+    if (cycle.isArchived) {
+        throw new ApiError(409, "Review cycle is already archived");
+    }
+
+    return db.$transaction(async (tx) => {
+        const archivedAt = new Date();
+
+        const updated = await tx.reviewCycle.update({
+            where: { id: cycle.id },
+            data: {
+                isArchived: true,
+                archivedAt,
+            },
+        });
+
+        await tx.auditLog.create({
+            data: {
+                companyId,
+                userId,
+                action: "pulse.review_cycle.archive",
+                entity: "ReviewCycle",
+                entityId: cycle.id,
+                before: {
+                    isArchived: false,
+                    archivedAt: null,
+                },
+                after: {
+                    isArchived: true,
+                    archivedAt: archivedAt.toISOString(),
+                },
+            },
+        });
+
+        return updated;
     });
 }

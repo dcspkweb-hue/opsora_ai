@@ -592,13 +592,16 @@ model Goal {
 }
 
 model ReviewCycle {
-  id        String   @id @default(cuid())
-  companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String // e.g. 2026-Q4
-  startsAt  DateTime
-  endsAt    DateTime
-  reviews   Review[]
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  startsAt    DateTime
+  endsAt      DateTime
+  closedAt    DateTime?
+  isArchived  Boolean  @default(false)
+  archivedAt  DateTime?
+  reviews     Review[]
 
   @@index([companyId])
 }

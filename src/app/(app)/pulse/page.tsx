@@ -21,13 +21,21 @@ import { listReviewCycles } from "@/modules/pulse/cycles";
 
 export const metadata: Metadata = { title: modules.pulse.label };
 
-export default async function PulsePage() {
+export default async function PulsePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cycleId?: string }>;
+}) {
   const session = await getSession();
+
 
   if (!session) redirect("/login");
 
+  const { cycleId } = await searchParams;
+  const selectedCycleId = cycleId?.trim() || undefined;
+
   const [reviews, recipients, goals, goalRecipients, teamRatings, pulseStats, reviewCycles] = await Promise.all([
-    listReviews(session),
+    listReviews(session, selectedCycleId),
     listReviewRecipients(session),
     listGoals(session),
     listGoalRecipients(session),
@@ -89,8 +97,14 @@ export default async function PulsePage() {
           name: cycle.name,
           startsAt: cycle.startsAt.toISOString(),
           endsAt: cycle.endsAt.toISOString(),
+          closedAt: cycle.closedAt?.toISOString() ?? null,
+          isArchived: cycle.isArchived,
+          archivedAt: cycle.archivedAt?.toISOString() ?? null,
           reviewsCount: cycle.reviewsCount,
+          employeesReviewed: cycle.employeesReviewed,
+          eligibleEmployees: cycle.eligibleEmployees,
         }))}
+        selectedCycleId={selectedCycleId ?? ""}
         role={session.role}
       />
     </>
