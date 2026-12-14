@@ -21,11 +21,15 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
 
   const ask = async (q: string) => {
     if (!q.trim() || busy) return;
+    const history = msgs.slice(-12).map((m) => ({
+      role: (m.from === "me" ? "user" : "assistant") as "user" | "assistant",
+      content: m.text,
+    }));
     setMsgs((m) => [...m, { from: "me", text: q }]);
     setText("");
     setBusy(true);
     try {
-      const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q }) });
+      const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q, history }) });
       const data = await r.json();
       setMsgs((m) => [...m, r.ok ? { from: "ora", text: data.answer, actions: data.actions } : { from: "ora", text: data.error ?? "Something went wrong." }]);
     } catch {

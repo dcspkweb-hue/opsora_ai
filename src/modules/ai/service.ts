@@ -10,10 +10,22 @@ import { getDashboard } from "@/modules/insights/service";
  * - With ANTHROPIC_API_KEY set: answers with Claude, grounded ONLY in the snapshot.
  * - Without a key: built-in rule-based answers so the product works offline / in demos.
  */
-export const chatInput = z.object({ message: z.string().min(1).max(1000) });
+export const chatInput = z.object({
+  message: z.string().min(1).max(1000),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().min(1).max(2000),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
-export async function askOra(session: Session, message: string): Promise<OraReply> {
+export async function askOra(session: Session, message: string, history: ChatTurn[] = []): Promise<OraReply> {
   const [data, employees, goals, leaves, courses] = await Promise.all([
     getDashboard(session),
     db.employee.findMany({
@@ -60,9 +72,9 @@ export async function askOra(session: Session, message: string): Promise<OraRepl
     courses,
   });
 
-  const openRouterReply = await askOpenRouter(message, snapshot, session);
+  const openRouterReply = await askOpenRouter(message, snapshot, session, history);
   if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions: [{ label: "Open Insights", href: "/insights" }] };
-  const ai = await askClaude(message, snapshot, session);
+  const ai = await askClaude(message, snapshot, session, history);
   if (ai) return { answer: ai, provider: "anthropic", actions: [{ label: "Open Insights", href: "/insights" }] };
   return rules(message, data, mappedGoals, mappedEmployees);
 }
@@ -120,7 +132,7 @@ function rules(
   return { answer: ["Good morning! Today's brief:", ...d.brief.map((b) => `• ${b}`)].join("\n"), provider: "rules", actions: [{ label: "Command Centre", href: "/dashboard" }] };
 }
 
-async function askOpenRouter(question: string, snapshot: string, s: Session): Promise<string | null> {
+async function askOpenRouter(question: string, snapshot: string, s: Session, history: ChatTurn[] = []): Promise<string | null> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return null;
   try {
@@ -138,9 +150,10 @@ async function askOpenRouter(question: string, snapshot: string, s: Session): Pr
         messages: [
           {
             role: "system",
-            content: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.`,
+            content: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
           },
-          { role: "user", content: `Snapshot:\n${snapshot}\n\nQuestion: ${question}` },
+          ...history.slice(-12),
+          { role: "user", content: question },
         ],
       }),
     });
@@ -152,7 +165,7 @@ async function askOpenRouter(question: string, snapshot: string, s: Session): Pr
   }
 }
 
-async function askClaude(question: string, snapshot: string, s: Session): Promise<string | null> {
+async function askClaude(question: string, snapshot: string, s: Session, history: ChatTurn[] = []): Promise<string | null> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return null;
   try {
@@ -162,8 +175,8 @@ async function askClaude(question: string, snapshot: string, s: Session): Promis
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5",
         max_tokens: 600,
-        system: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.`,
-        messages: [{ role: "user", content: `Snapshot:\n${snapshot}\n\nQuestion: ${question}` }],
+        system: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
+        messages: [...history.slice(-12), { role: "user", content: question }],
       }),
     });
     if (!r.ok) return null;
