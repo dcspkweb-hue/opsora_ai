@@ -7,7 +7,7 @@ import { brand } from "@/config/brand";
 import { cn } from "@/lib/utils";
 
 type Msg = { from: "me" | "ora"; text: string; actions?: { label: string; href: string }[] };
-const suggestions = ["Today's brief", "Who is late today?", "Uncovered shifts", "Training status", "Branch split"];
+const suggestions = ["Today's brief", "Who is late today?", "Pending leaves", "Latest company logs", "Training status"];
 
 /** Ora — the AI copilot drawer. Talks to POST /api/v1/ai/chat (same endpoint the mobile app will use). */
 export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
