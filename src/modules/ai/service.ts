@@ -25,48 +25,69 @@ export const chatInput = z.object({
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
-function inferActions(q: string): { label: string; href: string }[] {
+function inferActions(q: string, role: string): { label: string; href: string }[] {
   const t = q.toLowerCase();
-  if (/(log|audit|activity|history)/.test(t)) return [{ label: "Open Audit Logs", href: "/settings" }];
+  const isOwnerOrAdmin = role === "OWNER" || role === "ADMIN";
+  if (isOwnerOrAdmin && /(log|audit|activity|history)/.test(t)) return [{ label: "Open Audit Logs", href: "/settings" }];
   if (/(goal|pulse|review|okr|target)/.test(t)) return [{ label: "Open Pulse", href: "/pulse" }];
   if (/(employee|people|staff|leave|holiday)/.test(t)) return [{ label: "Open People", href: "/people" }];
   if (/(shift|roster|attendance|late|clock)/.test(t)) return [{ label: "Open Shifts", href: "/shifts" }];
   if (/(course|academy|training|quiz|lesson)/.test(t)) return [{ label: "Open Academy", href: "/academy" }];
   if (/(post|connect|announcement|news)/.test(t)) return [{ label: "Open Connect", href: "/connect" }];
-  if (/(automation|workflow)/.test(t)) return [{ label: "Open Automations", href: "/automations" }];
-  if (/(setting|branch|member|role)/.test(t)) return [{ label: "Open Settings", href: "/settings" }];
-  return [{ label: "Open Insights", href: "/insights" }];
+  if (isOwnerOrAdmin && /(automation|workflow)/.test(t)) return [{ label: "Open Automations", href: "/automations" }];
+  if (isOwnerOrAdmin && /(setting|branch|member|role)/.test(t)) return [{ label: "Open Settings", href: "/settings" }];
+  return [{ label: "Open Command Centre", href: "/dashboard" }];
 }
 
 export async function askOra(session: Session, message: string, history: ChatTurn[] = []): Promise<OraReply> {
+  const isOwnerOrAdmin = session.role === "OWNER" || session.role === "ADMIN";
+  const isEmployeeOnly = session.role === "EMPLOYEE";
+
+  const selfEmployee = isEmployeeOnly
+    ? await db.employee.findFirst({
+        where: { companyId: session.companyId, userId: session.userId },
+        select: { id: true },
+      })
+    : null;
+
   const [data, employees, goals, leaves, courses, auditLogs] = await Promise.all([
     getDashboard(session),
-    db.employee.findMany({
-      where: { companyId: session.companyId },
-      select: { id: true, firstName: true, lastName: true, jobTitle: true, status: true, location: { select: { name: true } } },
-      take: 60,
-    }),
+    isEmployeeOnly
+      ? db.employee.findMany({
+          where: { companyId: session.companyId, userId: session.userId },
+          select: { id: true, firstName: true, lastName: true, jobTitle: true, status: true, location: { select: { name: true } } },
+          take: 1,
+        })
+      : db.employee.findMany({
+          where: { companyId: session.companyId },
+          select: { id: true, firstName: true, lastName: true, jobTitle: true, status: true, location: { select: { name: true } } },
+          take: 60,
+        }),
     db.goal.findMany({
-      where: { companyId: session.companyId },
+      where: isEmployeeOnly && selfEmployee ? { companyId: session.companyId, employeeId: selfEmployee.id } : { companyId: session.companyId },
       select: { title: true, progress: true, dueDate: true, employeeId: true },
       take: 50,
     }),
     db.leaveRequest.findMany({
-      where: { companyId: session.companyId, status: "PENDING" },
+      where: isEmployeeOnly && selfEmployee
+        ? { companyId: session.companyId, employeeId: selfEmployee.id }
+        : { companyId: session.companyId, status: "PENDING" },
       select: { type: true, startDate: true, endDate: true, employeeId: true },
       take: 25,
     }),
     db.course.findMany({
-      where: { companyId: session.companyId },
+      where: isEmployeeOnly ? { companyId: session.companyId, status: "PUBLISHED" } : { companyId: session.companyId },
       select: { title: true, status: true, passScore: true },
       take: 30,
     }),
-    db.auditLog.findMany({
-      where: { companyId: session.companyId },
-      orderBy: { createdAt: "desc" },
-      select: { action: true, entity: true, entityId: true, createdAt: true, userId: true },
-      take: 25,
-    }),
+    isOwnerOrAdmin
+      ? db.auditLog.findMany({
+          where: { companyId: session.companyId },
+          orderBy: { createdAt: "desc" },
+          select: { action: true, entity: true, entityId: true, createdAt: true, userId: true },
+          take: 25,
+        })
+      : Promise.resolve([]),
   ]);
 
   const empNameById = new Map(employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`.trim()]));
@@ -92,7 +113,7 @@ export async function askOra(session: Session, message: string, history: ChatTur
     auditLogs,
   });
 
-  const actions = inferActions(message);
+  const actions = inferActions(message, session.role);
   const openRouterReply = await askOpenRouter(message, snapshot, session, history);
   if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions };
   const ai = await askClaude(message, snapshot, session, history);
@@ -181,7 +202,7 @@ async function askOpenRouter(question: string, snapshot: string, s: Session, his
         messages: [
           {
             role: "system",
-            content: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
+            content: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief, warm, and practical, use real names and numbers, and end with one helpful next step. Never mention the user's role, permissions, or access restrictions; if something is not in the snapshot, respond naturally with what is available instead of saying "you don't have permission". Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
           },
           ...history.slice(-12),
           { role: "user", content: question },
@@ -206,7 +227,7 @@ async function askClaude(question: string, snapshot: string, s: Session, history
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5",
         max_tokens: 600,
-        system: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
+        system: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot and conversation history. Be brief, warm, and practical, use real names and numbers, and end with one helpful next step. Never mention the user's role, permissions, or access restrictions; if something is not in the snapshot, respond naturally with what is available instead of saying "you don't have permission". Currency: PKR.\n\nLive Snapshot:\n${snapshot}`,
         messages: [...history.slice(-12), { role: "user", content: question }],
       }),
     });
