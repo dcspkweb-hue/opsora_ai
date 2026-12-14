@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   BarChart3,
@@ -196,8 +196,25 @@ const TOUR_STEPS: TourStep[] = [
   },
 ];
 
-export function AppTour({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AppTour({
+  open,
+  onClose,
+  onAskOra,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onAskOra?: () => void;
+}) {
+  const router = useRouter();
   const [stepIndex, setStepIndex] = useState(0);
+
+  const step = TOUR_STEPS[stepIndex];
+
+  useEffect(() => {
+    if (open && step.href) {
+      router.push(step.href);
+    }
+  }, [open, step.href, router]);
 
   useEffect(() => {
     if (!open) return;
@@ -212,7 +229,6 @@ export function AppTour({ open, onClose }: { open: boolean; onClose: () => void 
 
   if (!open) return null;
 
-  const step = TOUR_STEPS[stepIndex];
   const Icon = step.icon;
   const progress = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
   const isFirst = stepIndex === 0;
@@ -229,81 +245,81 @@ export function AppTour({ open, onClose }: { open: boolean; onClose: () => void 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-4 backdrop-blur-sm">
-      <div className="glass-strong relative w-full max-w-xl rounded-3xl border border-white/15 p-6 shadow-2xl">
+    <div className="fixed bottom-5 right-5 z-50 w-[min(420px,calc(100vw-2rem))]">
+      <div className="glass-strong relative rounded-3xl border border-gold-400/30 p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-300">
-            <Compass size={13} /> App Tour · Step {stepIndex + 1} of {TOUR_STEPS.length}
+            <Compass size={13} /> Ora Guided Tour · {stepIndex + 1}/{TOUR_STEPS.length}
           </span>
           <button
             onClick={handleFinish}
-            className="grid size-9 place-items-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="grid size-8 place-items-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"
             aria-label="Close tour"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
             className="h-full rounded-full bg-gradient-to-r from-gold-400 to-amber-300 transition-all duration-300"
             style={{ width: `${progress}%` }}
           />
         </div>
 
-        <div className="mt-6 flex items-start gap-4">
-          <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/15 text-gold-300">
-            <Icon size={22} />
+        <div className="mt-4 flex items-start gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/15 text-gold-300">
+            <Icon size={20} />
           </div>
           <div>
-            <h2 className="text-xl font-semibold text-white">{step.title}</h2>
-            <p className="text-sm text-gold-300/90">{step.subtitle}</p>
+            <h2 className="text-lg font-semibold text-white">{step.title}</h2>
+            <p className="text-xs text-gold-300/90">{step.subtitle}</p>
           </div>
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-slate-200">{step.description}</p>
+        <p className="mt-3 text-sm leading-relaxed text-slate-200">{step.description}</p>
 
-        <ul className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-white/5 p-4">
+        <ul className="mt-3 space-y-1.5 rounded-2xl border border-white/10 bg-white/5 p-3">
           {step.highlights.map((item) => (
-            <li key={item} className="flex items-start gap-2.5 text-sm text-slate-200">
+            <li key={item} className="flex items-start gap-2 text-xs text-slate-200">
               <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-gold-400" />
               <span>{item}</span>
             </li>
           ))}
         </ul>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Button
               variant="glass"
               onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
               disabled={isFirst}
-              className="h-10 px-4"
+              className="h-9 px-3 text-xs"
             >
-              <ChevronLeft size={16} /> Back
+              <ChevronLeft size={14} /> Back
             </Button>
-            {step.href && (
-              <Link
-                href={step.href}
-                onClick={handleFinish}
-                className="inline-flex h-10 items-center rounded-full border border-white/15 bg-white/5 px-4 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+            {onAskOra && (
+              <Button
+                variant="glass"
+                onClick={onAskOra}
+                className="h-9 px-3 text-xs"
               >
-                {step.cta ?? "Open"}
-              </Link>
+                <Sparkles size={14} /> Ask {brand.assistant}
+              </Button>
             )}
           </div>
 
           {isLast ? (
-            <Button variant="gold" onClick={handleFinish} className="h-10 px-5">
+            <Button variant="gold" onClick={handleFinish} className="h-9 px-4 text-xs">
               Finish Tour
             </Button>
           ) : (
             <Button
               variant="gold"
               onClick={() => setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-              className="h-10 px-5"
+              className="h-9 px-4 text-xs"
             >
-              Next <ChevronRight size={16} />
+              Next <ChevronRight size={14} />
             </Button>
           )}
         </div>

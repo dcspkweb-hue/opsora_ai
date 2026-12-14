@@ -49,7 +49,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
         </div>
 
         <OraPanel open={ora} onClose={() => setOra(false)} />
-        <AppTour open={tour} onClose={() => setTour(false)} />
+        <AppTour open={tour} onClose={() => setTour(false)} onAskOra={() => setOra(true)} />
       </div>
     </ToastProvider>
   );
