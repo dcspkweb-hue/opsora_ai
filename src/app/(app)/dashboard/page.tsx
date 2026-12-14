@@ -7,6 +7,7 @@ import { PageTitle } from "@/components/layout/PageTitle";
 import { getSession, hasRole } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Command Centre" };
+export const instant = false;
 
 export default async function DashboardPage() {
   const session = await getSession();

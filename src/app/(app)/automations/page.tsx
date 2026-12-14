@@ -3,6 +3,7 @@ import { PageTitle } from "@/components/layout/PageTitle";
 import { AutomationsView } from "@/components/modules/workspace/AutomationsView";
 
 export const metadata: Metadata = { title: "Automations & AI agents" };
+export const instant = false;
 
 export default function AutomationsPage() {
   return (

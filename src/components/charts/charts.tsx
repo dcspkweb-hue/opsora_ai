@@ -20,11 +20,55 @@ function smoothPath(pts: Pt[]) {
   }
   return d;
 }
-function scale(values: number[], w: number, h: number, pad = { t: 16, r: 8, b: 24, l: 34 }) {
-  const min = Math.min(...values) * 0.9;
-  const max = Math.max(...values) * 1.05;
-  const x = (i: number) => pad.l + (i / (values.length - 1)) * (w - pad.l - pad.r);
-  const y = (v: number) => pad.t + (1 - (v - min) / (max - min)) * (h - pad.t - pad.b);
+// function scale(values: number[], w: number, h: number, pad = { t: 16, r: 8, b: 24, l: 34 }) {
+//   const min = Math.min(...values) * 0.9;
+//   const max = Math.max(...values) * 1.05;
+//   const x = (i: number) => pad.l + (i / (values.length - 1)) * (w - pad.l - pad.r);
+//   const y = (v: number) => pad.t + (1 - (v - min) / (max - min)) * (h - pad.t - pad.b);
+//   return { x, y, min, max, pad };
+// }
+
+function scale(
+  values: number[],
+  w: number,
+  h: number,
+  pad = { t: 16, r: 8, b: 24, l: 34 },
+) {
+  const finiteValues = values.filter(Number.isFinite);
+
+  const rawMin = finiteValues.length
+    ? Math.min(...finiteValues)
+    : 0;
+
+  const rawMax = finiteValues.length
+    ? Math.max(...finiteValues)
+    : 0;
+
+  const min = rawMin === rawMax
+    ? Math.min(0, rawMin)
+    : rawMin * 0.9;
+
+  const max = rawMin === rawMax
+    ? rawMax + 1
+    : rawMax * 1.05;
+
+  const x = (i: number) =>
+    pad.l +
+    (values.length <= 1
+      ? 0.5
+      : i / (values.length - 1)) *
+    (w - pad.l - pad.r);
+
+  const y = (v: number) => {
+    const safeValue = Number.isFinite(v) ? v : min;
+
+    return (
+      pad.t +
+      (1 - (safeValue - min) / (max - min)) *
+      (h - pad.t - pad.b)
+    );
+  };
+
   return { x, y, min, max, pad };
 }
 
