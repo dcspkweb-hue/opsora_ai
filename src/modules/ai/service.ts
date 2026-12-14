@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { db } from "@/server/db";
 import type { Session } from "@/server/auth/session";
 import { getDashboard } from "@/modules/insights/service";
 
@@ -13,17 +14,87 @@ export const chatInput = z.object({ message: z.string().min(1).max(1000) });
 export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
 export async function askOra(session: Session, message: string): Promise<OraReply> {
-  const data = await getDashboard(session);
-  const snapshot = JSON.stringify(data);
+  const [data, employees, goals, leaves, courses] = await Promise.all([
+    getDashboard(session),
+    db.employee.findMany({
+      where: { companyId: session.companyId },
+      select: { id: true, firstName: true, lastName: true, jobTitle: true, status: true, location: { select: { name: true } } },
+      take: 60,
+    }),
+    db.goal.findMany({
+      where: { companyId: session.companyId },
+      select: { title: true, progress: true, dueDate: true, employeeId: true },
+      take: 50,
+    }),
+    db.leaveRequest.findMany({
+      where: { companyId: session.companyId, status: "PENDING" },
+      select: { type: true, startDate: true, endDate: true, employeeId: true },
+      take: 25,
+    }),
+    db.course.findMany({
+      where: { companyId: session.companyId },
+      select: { title: true, status: true, passScore: true },
+      take: 30,
+    }),
+  ]);
+
+  const empNameById = new Map(employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`.trim()]));
+  const mappedEmployees = employees.map((e) => ({
+    name: `${e.firstName} ${e.lastName}`.trim(),
+    role: e.jobTitle ?? "Staff",
+    status: e.status,
+    branch: e.location?.name ?? null,
+  }));
+  const mappedGoals = goals.map((g) => ({
+    title: g.title,
+    progress: g.progress,
+    dueDate: g.dueDate,
+    employee: empNameById.get(g.employeeId) ?? null,
+  }));
+
+  const snapshot = JSON.stringify({
+    dashboard: data,
+    employees: mappedEmployees,
+    goals: mappedGoals,
+    pendingLeaves: leaves.map((l) => ({ employee: empNameById.get(l.employeeId) ?? l.employeeId, type: l.type, start: l.startDate, end: l.endDate })),
+    courses,
+  });
+
   const openRouterReply = await askOpenRouter(message, snapshot, session);
   if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions: [{ label: "Open Insights", href: "/insights" }] };
   const ai = await askClaude(message, snapshot, session);
   if (ai) return { answer: ai, provider: "anthropic", actions: [{ label: "Open Insights", href: "/insights" }] };
-  return rules(message, data);
+  return rules(message, data, mappedGoals, mappedEmployees);
 }
 
-function rules(q: string, d: Awaited<ReturnType<typeof getDashboard>>): OraReply {
+function rules(
+  q: string,
+  d: Awaited<ReturnType<typeof getDashboard>>,
+  goals: { title: string; progress: number; employee: string | null }[] = [],
+  employees: { name: string; role: string; status: string; branch: string | null }[] = [],
+): OraReply {
   const t = q.toLowerCase();
+  if (/(goal|target|okr|pulse)/.test(t)) {
+    const matched = goals.filter((g) => g.employee && t.includes(g.employee.toLowerCase()));
+    const list = matched.length ? matched : goals.slice(0, 5);
+    return {
+      answer: list.length
+        ? list.map((g) => `• ${g.employee ?? "Team"}: ${g.title} (${g.progress}%)`).join("\n")
+        : "No goals found in the workspace yet.",
+      provider: "rules",
+      actions: [{ label: "Open Pulse", href: "/pulse" }],
+    };
+  }
+  if (/(employee|staff|people|who is)/.test(t)) {
+    const matched = employees.filter((e) => t.includes(e.name.toLowerCase()));
+    if (matched.length) {
+      return {
+        answer: matched.map((e) => `• ${e.name} — ${e.role} (${e.branch ?? "No branch"}, ${e.status})`).join("\n"),
+        provider: "rules",
+        actions: [{ label: "Open People", href: "/people" }],
+      };
+    }
+  }
   // if (/(late|delay)/.test(t)) return { answer: `${d.kpis[1].value} late arrivals today, ${Math.abs(d.kpis[1].delta)}% fewer than the 7-day average.`, provider: "rules", actions: [{ label: "Attendance", href: "/shifts" }] };
   if (/(late|delay)/.test(t)) {
     return {
@@ -58,6 +129,8 @@ async function askOpenRouter(question: string, snapshot: string, s: Session): Pr
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${key}`,
+        "HTTP-Referer": process.env.APP_URL ?? "https://opsoraai-production.up.railway.app",
+        "X-Title": "Opsora AI",
       },
       body: JSON.stringify({
         model: process.env.OPENROUTER_MODEL ?? "openrouter/free",
