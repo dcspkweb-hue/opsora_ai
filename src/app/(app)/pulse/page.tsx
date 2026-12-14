@@ -20,6 +20,7 @@ import { modules } from "@/config/brand";
 import { listReviewCycles } from "@/modules/pulse/cycles";
 
 export const metadata: Metadata = { title: modules.pulse.label };
+export const instant = false;
 
 export default async function PulsePage({
   searchParams,

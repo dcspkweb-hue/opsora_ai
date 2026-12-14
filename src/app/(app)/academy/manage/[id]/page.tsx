@@ -20,6 +20,7 @@ import { PublishCourseButton } from "@/components/modules/academy/PublishCourseB
 export const metadata: Metadata = {
     title: "Course Editor",
 };
+export const instant = false;
 
 type Props = {
     params: Promise<{ id: string }>;

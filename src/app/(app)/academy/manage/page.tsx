@@ -7,6 +7,7 @@ import { getSession } from "@/server/auth/session";
 export const metadata: Metadata = {
     title: "Manage Academy",
 };
+export const instant = false;
 
 export default async function AcademyManagePage() {
     const session = await getSession();

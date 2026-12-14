@@ -7,6 +7,7 @@ import { getSession } from "@/server/auth/session";
 import { modules } from "@/config/brand";
 
 export const metadata: Metadata = { title: modules.academy.label };
+export const instant = false;
 
 export default async function AcademyPage() {
   const session = await getSession();

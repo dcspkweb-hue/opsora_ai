@@ -7,6 +7,7 @@ import { modules } from "@/config/brand";
 import { getSession, hasRole } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: modules.insights.label };
+export const instant = false;
 
 export default async function InsightsPage() {
   const session = await getSession();

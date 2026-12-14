@@ -9,6 +9,8 @@ import { modules } from "@/config/brand";
 
 export const metadata: Metadata = { title: modules.connect.label };
 
+export const instant = false;
+
 export default async function ConnectPage() {
   const session = await getSession();
 

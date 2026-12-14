@@ -5,6 +5,7 @@ import { SettingsView } from "@/components/modules/workspace/SettingsView";
 import { getSession } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Settings" };
+export const instant = false;
 
 export default async function SettingsPage() {
   const session = await getSession();
