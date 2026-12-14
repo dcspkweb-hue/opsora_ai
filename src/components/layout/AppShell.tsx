@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type ReactNode, Suspense } from "react";
-import { Bell, Menu, Sparkles } from "lucide-react";
+import { Bell, Compass, Menu, Sparkles } from "lucide-react";
 import { brand } from "@/config/brand";
 import { OraPanel } from "@/components/ai/OraPanel";
+import { AppTour } from "@/components/tour/AppTour";
 import { Button } from "@/components/ui/primitives";
 import { ToastProvider } from "@/components/ui/kit";
 import { Sidebar } from "./Sidebar";
@@ -13,6 +14,7 @@ import { CommandSearch } from "./CommandSearch";
 export function AppShell({ children, user }: { children: ReactNode; user: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [ora, setOra] = useState(false);
+  const [tour, setTour] = useState(false);
 
   return (
     <ToastProvider>
@@ -30,6 +32,9 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
             </button>
             <CommandSearch />
             <div className="ml-auto flex items-center gap-2">
+              <Button variant="glass" onClick={() => setTour(true)} className="h-11 px-4">
+                <Compass size={16} /> <span className="hidden sm:inline">App Tour</span>
+              </Button>
               <Button variant="gold" onClick={() => setOra(true)} className="h-11 px-5">
                 <Sparkles size={16} /> <span className="hidden sm:inline">Ask {brand.assistant}</span>
               </Button>
@@ -44,6 +49,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
         </div>
 
         <OraPanel open={ora} onClose={() => setOra(false)} />
+        <AppTour open={tour} onClose={() => setTour(false)} />
       </div>
     </ToastProvider>
   );

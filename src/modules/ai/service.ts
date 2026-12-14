@@ -10,11 +10,14 @@ import { getDashboard } from "@/modules/insights/service";
  * - Without a key: built-in rule-based answers so the product works offline / in demos.
  */
 export const chatInput = z.object({ message: z.string().min(1).max(1000) });
-export type OraReply = { answer: string; provider: "anthropic" | "rules"; actions: { label: string; href: string }[] };
+export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
 export async function askOra(session: Session, message: string): Promise<OraReply> {
   const data = await getDashboard(session);
-  const ai = await askClaude(message, JSON.stringify(data), session);
+  const snapshot = JSON.stringify(data);
+  const openRouterReply = await askOpenRouter(message, snapshot, session);
+  if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions: [{ label: "Open Insights", href: "/insights" }] };
+  const ai = await askClaude(message, snapshot, session);
   if (ai) return { answer: ai, provider: "anthropic", actions: [{ label: "Open Insights", href: "/insights" }] };
   return rules(message, data);
 }
@@ -44,6 +47,36 @@ function rules(q: string, d: Awaited<ReturnType<typeof getDashboard>>): OraReply
     };
   }
   return { answer: ["Good morning! Today's brief:", ...d.brief.map((b) => `• ${b}`)].join("\n"), provider: "rules", actions: [{ label: "Command Centre", href: "/dashboard" }] };
+}
+
+async function askOpenRouter(question: string, snapshot: string, s: Session): Promise<string | null> {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) return null;
+  try {
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: process.env.OPENROUTER_MODEL ?? "openrouter/free",
+        max_tokens: 600,
+        messages: [
+          {
+            role: "system",
+            content: `You are Ora, the operations copilot in Opsora AI for ${s.company}. Answer using ONLY the JSON snapshot. Be brief and practical, use real names and numbers, and end with one recommended action. If the data doesn't contain the answer, say so. User role: ${s.role}. Currency: PKR.`,
+          },
+          { role: "user", content: `Snapshot:\n${snapshot}\n\nQuestion: ${question}` },
+        ],
+      }),
+    });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+    return data.choices?.[0]?.message?.content?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 async function askClaude(question: string, snapshot: string, s: Session): Promise<string | null> {
