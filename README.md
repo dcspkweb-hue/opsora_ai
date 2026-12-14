@@ -74,4 +74,4 @@ The full architecture, folder rules and design tokens are in **[docs/ARCHITECTUR
 > **Note for AI coding agents:** this Next.js version has breaking changes. Read `AGENTS.md` and the docs in `node_modules/next/dist/docs/` before changing framework code.
 
 ---
-Technology. Creativity. Innovation. · © Dream Cyber Security (Private) Limited
+Technology. Creativity. Innovation. · © Dream Cyber Security (Private)Pvt Limited
