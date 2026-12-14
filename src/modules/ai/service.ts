@@ -25,8 +25,21 @@ export const chatInput = z.object({
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
 
+function inferActions(q: string): { label: string; href: string }[] {
+  const t = q.toLowerCase();
+  if (/(log|audit|activity|history)/.test(t)) return [{ label: "Open Audit Logs", href: "/settings" }];
+  if (/(goal|pulse|review|okr|target)/.test(t)) return [{ label: "Open Pulse", href: "/pulse" }];
+  if (/(employee|people|staff|leave|holiday)/.test(t)) return [{ label: "Open People", href: "/people" }];
+  if (/(shift|roster|attendance|late|clock)/.test(t)) return [{ label: "Open Shifts", href: "/shifts" }];
+  if (/(course|academy|training|quiz|lesson)/.test(t)) return [{ label: "Open Academy", href: "/academy" }];
+  if (/(post|connect|announcement|news)/.test(t)) return [{ label: "Open Connect", href: "/connect" }];
+  if (/(automation|workflow)/.test(t)) return [{ label: "Open Automations", href: "/automations" }];
+  if (/(setting|branch|member|role)/.test(t)) return [{ label: "Open Settings", href: "/settings" }];
+  return [{ label: "Open Insights", href: "/insights" }];
+}
+
 export async function askOra(session: Session, message: string, history: ChatTurn[] = []): Promise<OraReply> {
-  const [data, employees, goals, leaves, courses] = await Promise.all([
+  const [data, employees, goals, leaves, courses, auditLogs] = await Promise.all([
     getDashboard(session),
     db.employee.findMany({
       where: { companyId: session.companyId },
@@ -47,6 +60,12 @@ export async function askOra(session: Session, message: string, history: ChatTur
       where: { companyId: session.companyId },
       select: { title: true, status: true, passScore: true },
       take: 30,
+    }),
+    db.auditLog.findMany({
+      where: { companyId: session.companyId },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, entity: true, entityId: true, createdAt: true, userId: true },
+      take: 25,
     }),
   ]);
 
@@ -70,13 +89,15 @@ export async function askOra(session: Session, message: string, history: ChatTur
     goals: mappedGoals,
     pendingLeaves: leaves.map((l) => ({ employee: empNameById.get(l.employeeId) ?? l.employeeId, type: l.type, start: l.startDate, end: l.endDate })),
     courses,
+    auditLogs,
   });
 
+  const actions = inferActions(message);
   const openRouterReply = await askOpenRouter(message, snapshot, session, history);
-  if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions: [{ label: "Open Insights", href: "/insights" }] };
+  if (openRouterReply) return { answer: openRouterReply, provider: "openrouter", actions };
   const ai = await askClaude(message, snapshot, session, history);
-  if (ai) return { answer: ai, provider: "anthropic", actions: [{ label: "Open Insights", href: "/insights" }] };
-  return rules(message, data, mappedGoals, mappedEmployees);
+  if (ai) return { answer: ai, provider: "anthropic", actions };
+  return rules(message, data, mappedGoals, mappedEmployees, auditLogs);
 }
 
 function rules(
@@ -84,8 +105,18 @@ function rules(
   d: Awaited<ReturnType<typeof getDashboard>>,
   goals: { title: string; progress: number; employee: string | null }[] = [],
   employees: { name: string; role: string; status: string; branch: string | null }[] = [],
+  auditLogs: { action: string; entity: string; createdAt: Date }[] = [],
 ): OraReply {
   const t = q.toLowerCase();
+  if (/(log|audit|activity|history)/.test(t)) {
+    return {
+      answer: auditLogs.length
+        ? auditLogs.slice(0, 8).map((l) => `• ${l.action} (${l.entity}) — ${new Date(l.createdAt).toLocaleString()}`).join("\n")
+        : "No audit logs recorded yet.",
+      provider: "rules",
+      actions: [{ label: "Open Audit Logs", href: "/settings" }],
+    };
+  }
   if (/(goal|target|okr|pulse)/.test(t)) {
     const matched = goals.filter((g) => g.employee && t.includes(g.employee.toLowerCase()));
     const list = matched.length ? matched : goals.slice(0, 5);
