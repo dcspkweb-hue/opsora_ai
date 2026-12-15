@@ -54,6 +54,12 @@ enum CourseMaterialType {
   DOCUMENT
 }
 
+enum JobDescriptionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 // ---------- Platform ----------
 
 model Company {
@@ -85,6 +91,7 @@ model Company {
   aiLogs            AiLog[]
   auditLogs         AuditLog[]
   documents         EmployeeDocument[]
+  jobDescriptions JobDescription[]
   balances          LeaveBalance[]
   cycles            ReviewCycle[]
   suggestions       Suggestion[]
@@ -284,6 +291,7 @@ model Employee {
   reviewsGot    Review[]           @relation("Reviewee")
   goals         Goal[]
   documents     EmployeeDocument[]
+  jobDescription JobDescription?
   balances      LeaveBalance[]
   postReads     PostRead[]
   comments      Comment[]
@@ -292,6 +300,28 @@ model Employee {
 
   @@unique([userId, companyId])
   @@index([companyId])
+}
+
+model JobDescription {
+  id                       String                @id @default(cuid())
+  companyId                String
+  company                  Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId               String                @unique
+  employee                 Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title                    String
+  summary                  String?
+  responsibilities         String?
+  qualifications           String?
+  requiredSkills            String?
+  experienceRequirements   String?
+  performanceExpectations  String?
+  status                   JobDescriptionStatus  @default(DRAFT)
+  publishedAt              DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+
+  @@index([companyId])
+  @@index([companyId, status])
 }
 
 model LeaveRequest {
