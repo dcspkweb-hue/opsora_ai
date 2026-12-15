@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { CheckCircle2, FileWarning, FileX2, Search, Sparkles, UserPlus } from "lucide-react";
 import type { LeaveRequest, Person } from "@/modules/people/types";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
-import { Avatar, Empty, Field, Input, Modal, Progress, Select, Stars, Tabs, useToast } from "@/components/ui/kit";
+import { Avatar, Empty, Field, Input, Modal, Progress, Select, Stars, Tabs, Textarea, useToast } from "@/components/ui/kit";
 import { cn, formatPKR } from "@/lib/utils";
 
 const tabs = [
@@ -18,6 +18,7 @@ const profileTabs = [
   { id: "overview", label: "Overview" },
   { id: "documents", label: "Documents" },
   { id: "pay", label: "Pay" },
+  { id: "job-description", label: "Job Description" },
 ] as const;
 
 const getProfileTabs = (canSeePay: boolean) =>
@@ -29,6 +30,20 @@ const statusTone = { Active: "green", "On leave": "gold", Probation: "navy", Exi
 type OrganizationOption = {
   id: string;
   name: string;
+};
+
+type JobDescription = {
+  id: string;
+  employeeId: string;
+  title: string;
+  summary: string | null;
+  responsibilities: string | null;
+  qualifications: string | null;
+  requiredSkills: string | null;
+  experienceRequirements: string | null;
+  performanceExpectations: string | null;
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  publishedAt: string | null;
 };
 
 export function PeopleView({
@@ -61,6 +76,10 @@ export function PeopleView({
   const [editing, setEditing] = useState(false);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
+  const [jobDescription, setJobDescription] = useState<JobDescription | null>(null);
+  const [jdLoading, setJdLoading] = useState(false);
+  const [jdError, setJdError] = useState("");
+
   const branches = useMemo(() => ["All", ...new Set(people.map((p) => p.branch))], [people]);
   const depts = useMemo(() => ["All", ...new Set(people.map((p) => p.department))], [people]);
   const filtered = people.filter(
@@ -73,6 +92,50 @@ export function PeopleView({
   //   setLeave((all) => all.map((l) => (l.id === id ? { ...l, status } : l)));
   //   toast(`Leave ${status.toLowerCase()} · employee notified`);
   // };
+
+  useEffect(() => {
+    if (!selected || ptab !== "job-description") return;
+
+    let cancelled = false;
+
+    async function loadJobDescription() {
+      setJdLoading(true);
+      setJdError("");
+      setJobDescription(null);
+
+      try {
+        const response = await fetch(
+          `/api/v1/employees/${encodeURIComponent(selected.id)}/job-description`,
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to load job description.");
+        }
+
+        if (!cancelled) {
+          setJobDescription(result);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setJdError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load job description.",
+          );
+        }
+      } finally {
+        if (!cancelled) setJdLoading(false);
+      }
+    }
+
+    loadJobDescription();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, ptab]);
 
   const decide = async (
     id: string,
@@ -224,6 +287,19 @@ export function PeopleView({
                 selected.documents.length > 0
                   ? <DocList docs={selected.documents} />
                   : <Empty text="No employee documents found." />
+              )}
+
+              {ptab === "job-description" && (
+                <JobDescriptionPanel
+                  employeeId={selected.id}
+                  employeeName={selected.name}
+                  canManage={canManageEmployees}
+                  jobDescription={jobDescription}
+                  loading={jdLoading}
+                  error={jdError}
+                  onChange={setJobDescription}
+                  toast={toast}
+                />
               )}
               {ptab === "pay" && (
                 <div className="space-y-2 text-sm">
@@ -978,5 +1054,341 @@ function EditEmployee({
         </div>
       </form>
     </Modal>
+  );
+}
+
+
+function JobDescriptionPanel({
+  employeeId,
+  employeeName,
+  canManage,
+  jobDescription,
+  loading,
+  error,
+  onChange,
+  toast,
+}: {
+  employeeId: string;
+  employeeName: string;
+  canManage: boolean;
+  jobDescription: JobDescription | null;
+  loading: boolean;
+  error: string;
+  onChange: (value: JobDescription | null) => void;
+  toast: (message: string) => void;
+}) {
+  const emptyForm = {
+    title: "",
+    summary: "",
+    responsibilities: "",
+    qualifications: "",
+    requiredSkills: "",
+    experienceRequirements: "",
+    performanceExpectations: "",
+  };
+
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    if (!editing) {
+      setForm(
+        jobDescription
+          ? {
+            title: jobDescription.title,
+            summary: jobDescription.summary ?? "",
+            responsibilities: jobDescription.responsibilities ?? "",
+            qualifications: jobDescription.qualifications ?? "",
+            requiredSkills: jobDescription.requiredSkills ?? "",
+            experienceRequirements: jobDescription.experienceRequirements ?? "",
+            performanceExpectations: jobDescription.performanceExpectations ?? "",
+          }
+          : emptyForm,
+      );
+    }
+  }, [jobDescription, editing, employeeId]);
+
+  function updateField(
+    field: keyof typeof emptyForm,
+    value: string,
+  ) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function save() {
+    setFormError("");
+
+    if (!form.title.trim()) {
+      setFormError("Please enter a job description title.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const response = await fetch(
+        jobDescription
+          ? `/api/v1/employees/${encodeURIComponent(employeeId)}/job-description/edit`
+          : `/api/v1/employees/${encodeURIComponent(employeeId)}/job-description`,
+        {
+          method: jobDescription ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to save job description.");
+      }
+
+      onChange(result);
+      setEditing(false);
+      toast(
+        jobDescription
+          ? "Job description updated. Publish it to make it visible to the employee."
+          : "Job description created successfully.",
+      );
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Unable to save job description.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeStatus(action: "PUBLISH" | "ARCHIVE") {
+    if (!jobDescription) return;
+
+    const confirmation =
+      action === "ARCHIVE"
+        ? "Are you sure you want to archive this job description?"
+        : "Publish this job description so the employee can view it?";
+
+    if (!window.confirm(confirmation)) return;
+
+    setSaving(true);
+    setFormError("");
+
+    try {
+      const response = await fetch(
+        `/api/v1/employees/${encodeURIComponent(employeeId)}/job-description/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to update job description status.");
+      }
+
+      onChange(result);
+      toast(
+        action === "PUBLISH"
+          ? "Job description published successfully."
+          : "Job description archived successfully.",
+      );
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Unable to update status.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return <p className="text-sm text-white/50">Loading job description...</p>;
+  }
+
+  if (error) {
+    return <p className="text-sm text-red-300">{error}</p>;
+  }
+
+  if (!jobDescription && !canManage) {
+    return <Empty text="No published job description is available." />;
+  }
+
+  const statusLabel = jobDescription?.status ?? "NOT CREATED";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="font-semibold">Job description</h4>
+          <p className="text-xs text-white/45">{employeeName}</p>
+        </div>
+
+        {jobDescription && (
+          <Badge
+            tone={
+              jobDescription.status === "PUBLISHED"
+                ? "green"
+                : jobDescription.status === "DRAFT"
+                  ? "gold"
+                  : "red"
+            }
+          >
+            {statusLabel}
+          </Badge>
+        )}
+      </div>
+
+      {editing ? (
+        <div className="space-y-3">
+          <Field label="Job title">
+            <Input
+              value={form.title}
+              onChange={(e) => updateField("title", e.target.value)}
+              placeholder="e.g. Branch Manager"
+              maxLength={160}
+            />
+          </Field>
+
+          <Field label="Summary">
+            <Textarea
+              value={form.summary}
+              onChange={(e) => updateField("summary", e.target.value)}
+              placeholder="Brief role overview..."
+            />
+          </Field>
+
+          <Field label="Responsibilities">
+            <Textarea
+              value={form.responsibilities}
+              onChange={(e) => updateField("responsibilities", e.target.value)}
+              placeholder="Main duties and responsibilities..."
+            />
+          </Field>
+
+          <Field label="Qualifications">
+            <Textarea
+              value={form.qualifications}
+              onChange={(e) => updateField("qualifications", e.target.value)}
+              placeholder="Education and qualifications..."
+            />
+          </Field>
+
+          <Field label="Required skills">
+            <Textarea
+              value={form.requiredSkills}
+              onChange={(e) => updateField("requiredSkills", e.target.value)}
+              placeholder="Skills required for this role..."
+            />
+          </Field>
+
+          <Field label="Experience requirements">
+            <Textarea
+              value={form.experienceRequirements}
+              onChange={(e) => updateField("experienceRequirements", e.target.value)}
+              placeholder="Required experience..."
+            />
+          </Field>
+
+          <Field label="Performance expectations">
+            <Textarea
+              value={form.performanceExpectations}
+              onChange={(e) => updateField("performanceExpectations", e.target.value)}
+              placeholder="Expected outcomes and performance standards..."
+            />
+          </Field>
+
+          {formError && (
+            <p className="text-sm text-red-300">{formError}</p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={saving} onClick={save}>
+              {saving ? "Saving..." : "Save job description"}
+            </Button>
+            <Button
+              variant="glass"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : jobDescription ? (
+        <div className="space-y-3 text-sm">
+          {[
+            ["Summary", jobDescription.summary],
+            ["Responsibilities", jobDescription.responsibilities],
+            ["Qualifications", jobDescription.qualifications],
+            ["Required skills", jobDescription.requiredSkills],
+            ["Experience requirements", jobDescription.experienceRequirements],
+            ["Performance expectations", jobDescription.performanceExpectations],
+          ].map(([label, value]) =>
+            value ? (
+              <div key={label} className="glass-inset rounded-xl p-3">
+                <p className="mb-1 text-xs font-medium text-white/50">{label}</p>
+                <p className="whitespace-pre-wrap text-white/85">{value}</p>
+              </div>
+            ) : null,
+          )}
+
+          {jobDescription.status === "PUBLISHED" && jobDescription.publishedAt && (
+            <p className="text-xs text-white/40">
+              Published {new Date(jobDescription.publishedAt).toLocaleDateString()}
+            </p>
+          )}
+
+          {canManage && jobDescription.status !== "ARCHIVED" && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={saving}
+                onClick={() => setEditing(true)}
+              >
+                Edit
+              </Button>
+
+              {jobDescription.status === "DRAFT" && (
+                <Button
+                  variant="gold"
+                  disabled={saving}
+                  onClick={() => changeStatus("PUBLISH")}
+                >
+                  Publish
+                </Button>
+              )}
+
+              <Button
+                variant="glass"
+                disabled={saving}
+                onClick={() => changeStatus("ARCHIVE")}
+              >
+                Archive
+              </Button>
+            </div>
+          )}
+
+          {jobDescription.status === "ARCHIVED" && (
+            <p className="text-xs text-white/45">
+              This job description is archived and read-only.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <Empty text="No job description has been created for this employee." />
+          <Button onClick={() => setEditing(true)}>
+            Create job description
+          </Button>
+        </div>
+      )}
+
+      {formError && !editing && (
+        <p className="text-sm text-red-300">{formError}</p>
+      )}
+    </div>
   );
 }
