@@ -1,0 +1,1091 @@
+
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type DeviceStatus = "ACTIVE" | "INACTIVE";
+type AgentStatus = "ACTIVE" | "REVOKED";
+type ConnectionType = "ADMS" | "CLOUD" | "LOCAL_AGENT";
+
+type Device = {
+    id: string;
+    name: string;
+    vendor: string;
+    deviceModel: string | null;
+    serialNumber: string | null;
+    connectionType: ConnectionType;
+    status: DeviceStatus;
+    locationId: string | null;
+    agentId: string | null;
+    ipAddress: string | null;
+    port: number | null;
+    lastSeenAt: string | null;
+    location: { id: string; name: string } | null;
+    agent: {
+        id: string;
+        name: string;
+        status: AgentStatus;
+        lastSeenAt: string | null;
+    } | null;
+    _count: { mappings: number; punches: number };
+};
+
+type Agent = {
+    id: string;
+    name: string;
+    version: string | null;
+    status: AgentStatus;
+    lastSeenAt: string | null;
+    createdAt: string;
+    _count: { devices: number; punches: number };
+};
+
+type Employee = {
+    id: string;
+    firstName: string;
+    lastName: string;
+    jobTitle: string | null;
+    status: string;
+};
+
+type Branch = {
+    id: string;
+    name: string;
+};
+
+type Mapping = {
+    id: string;
+    pin: string;
+    employeeId: string;
+    employee: {
+        firstName: string;
+        lastName: string;
+        jobTitle: string | null;
+        status?: string;
+    };
+};
+
+type Punch = {
+    id: string;
+    pin: string;
+    occurredAt: string;
+    receivedAt: string;
+    punchType: string | null;
+    status: "PENDING" | "PROCESSED" | "IGNORED" | "FAILED";
+    errorMessage: string | null;
+    processedAt: string | null;
+    attendanceId: string | null;
+    agent: { name: string } | null;
+    device: { name: string };
+    employee: {
+        firstName: string;
+        lastName: string;
+        jobTitle: string | null;
+    } | null;
+};
+
+type UnmappedPin = {
+    pin: string;
+    pendingCount: number;
+    firstPunchAt: string;
+    lastPunchAt: string;
+};
+
+const inputClass =
+    "w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400/50";
+
+const buttonClass =
+    "rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50";
+
+const primaryButtonClass =
+    "rounded-xl border border-cyan-400/30 bg-cyan-400/15 px-4 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:opacity-50";
+
+function dateLabel(value: string | null) {
+    if (!value) return "Never";
+    return new Date(value).toLocaleString();
+}
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...options?.headers,
+        },
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new Error(
+            data?.error?.message ??
+            data?.message ??
+            data?.error ??
+            `Request failed (${response.status})`,
+        );
+    }
+
+    return data as T;
+}
+
+export function BiometricSettings({
+    canManage,
+}: {
+    canManage: boolean;
+}) {
+    const [devices, setDevices] = useState<Device[]>([]);
+    const [agents, setAgents] = useState<Agent[]>([]);
+    const [branches, setBranches] = useState<Branch[]>([]);
+    const [employees, setEmployees] = useState<Employee[]>([]);
+    const [mappings, setMappings] = useState<Mapping[]>([]);
+
+    const [punches, setPunches] = useState<Punch[]>([]);
+    const [unmappedPins, setUnmappedPins] = useState<UnmappedPin[]>([]);
+    const [punchesLoading, setPunchesLoading] = useState(false);
+    const [punchesPage, setPunchesPage] = useState(1);
+    const [punchesTotalPages, setPunchesTotalPages] = useState(1);
+
+    const [selectedDeviceId, setSelectedDeviceId] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
+
+    const [showDeviceForm, setShowDeviceForm] = useState(false);
+    const [showAgentForm, setShowAgentForm] = useState(false);
+
+    const [deviceForm, setDeviceForm] = useState({
+        name: "",
+        vendor: "ZKTECO",
+        deviceModel: "",
+        serialNumber: "",
+        connectionType: "LOCAL_AGENT" as ConnectionType,
+        locationId: "",
+        agentId: "",
+        ipAddress: "",
+        port: "4370",
+    });
+
+    const [agentForm, setAgentForm] = useState({
+        name: "",
+        version: "",
+    });
+
+    const [mappingForm, setMappingForm] = useState({
+        pin: "",
+        employeeId: "",
+    });
+
+    const [newToken, setNewToken] = useState("");
+    const [newAgentName, setNewAgentName] = useState("");
+
+    const loadData = useCallback(async () => {
+        if (!canManage) {
+            setLoading(false);
+            return;
+        }
+
+        setError("");
+
+        try {
+            const [deviceData, agentData, branchData, employeeData] =
+                await Promise.all([
+                    request<Device[]>("/api/v1/integrations/biometric/devices"),
+                    request<Agent[]>("/api/v1/integrations/biometric/agents"),
+                    request<Branch[]>("/api/v1/settings/branches"),
+                    request<Employee[]>("/api/v1/employees"),
+                ]);
+
+            setDevices(deviceData);
+            setAgents(agentData);
+            setBranches(branchData);
+            setEmployees(
+                employeeData.filter((employee) => employee.status === "ACTIVE"),
+            );
+
+            setSelectedDeviceId((current) => {
+                if (current && deviceData.some((device) => device.id === current)) {
+                    return current;
+                }
+                return deviceData[0]?.id ?? "";
+            });
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to load biometric settings");
+        } finally {
+            setLoading(false);
+        }
+    }, [canManage]);
+
+    const loadMappings = useCallback(async () => {
+        if (!selectedDeviceId || !canManage) {
+            setMappings([]);
+            return;
+        }
+
+        try {
+            const data = await request<Mapping[]>(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/mappings`,
+            );
+            setMappings(data);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to load PIN mappings");
+        }
+    }, [selectedDeviceId, canManage]);
+
+
+    const loadPunches = useCallback(async () => {
+        if (!selectedDeviceId || !canManage) {
+            setPunches([]);
+            return;
+        }
+
+        setPunchesLoading(true);
+
+        try {
+            const data = await request<{
+                items: Punch[];
+                pagination: {
+                    page: number;
+                    totalPages: number;
+                };
+                unmappedPins: UnmappedPin[];
+            }>(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/punches?page=${punchesPage}&pageSize=10`,
+            );
+
+            setPunches(data.items);
+            setPunchesTotalPages(data.pagination.totalPages);
+            setUnmappedPins(data.unmappedPins);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to load punch history");
+        } finally {
+            setPunchesLoading(false);
+        }
+    }, [selectedDeviceId, canManage, punchesPage]);
+
+    useEffect(() => {
+        void loadData();
+    }, [loadData]);
+
+    useEffect(() => {
+        void loadMappings();
+    }, [loadMappings]);
+
+    useEffect(() => {
+        void loadPunches();
+    }, [loadPunches]);
+
+    async function runAction(action: () => Promise<void>, message: string) {
+        setSaving(true);
+        setError("");
+        setSuccess("");
+
+        try {
+            await action();
+            setSuccess(message);
+            await loadData();
+            await loadMappings();
+            await loadPunches();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "The operation failed");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function createDevice(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        await runAction(async () => {
+            await request("/api/v1/integrations/biometric/devices", {
+                method: "POST",
+                body: JSON.stringify({
+                    name: deviceForm.name,
+                    vendor: deviceForm.vendor,
+                    deviceModel: deviceForm.deviceModel || null,
+                    serialNumber: deviceForm.serialNumber || null,
+                    connectionType: deviceForm.connectionType,
+                    locationId: deviceForm.locationId || null,
+                    agentId:
+                        deviceForm.connectionType === "LOCAL_AGENT"
+                            ? deviceForm.agentId || null
+                            : null,
+                    ipAddress: deviceForm.ipAddress || null,
+                    port: deviceForm.port ? Number(deviceForm.port) : null,
+                }),
+            });
+
+            setDeviceForm({
+                name: "",
+                vendor: "ZKTECO",
+                deviceModel: "",
+                serialNumber: "",
+                connectionType: "LOCAL_AGENT",
+                locationId: "",
+                agentId: "",
+                ipAddress: "",
+                port: "4370",
+            });
+
+            setShowDeviceForm(false);
+        }, "Device created successfully");
+    }
+
+    async function createAgent(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        await runAction(async () => {
+            const result = await request<{
+                agent: Agent;
+                token: string;
+            }>("/api/v1/integrations/biometric/agents", {
+                method: "POST",
+                body: JSON.stringify({
+                    name: agentForm.name,
+                    version: agentForm.version || undefined,
+                }),
+            });
+
+            setNewToken(result.token);
+            setNewAgentName(result.agent.name);
+            setAgentForm({ name: "", version: "" });
+            setShowAgentForm(false);
+        }, "Agent created successfully. Copy its token now.");
+    }
+
+    function selectUnmappedPin(pin: string) {
+        setMappingForm((current) => ({
+            ...current,
+            pin,
+        }));
+    }
+
+    async function createMapping(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+
+        if (!selectedDeviceId) return;
+
+        await runAction(async () => {
+            await request(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/mappings`,
+                {
+                    method: "POST",
+                    body: JSON.stringify(mappingForm),
+                },
+            );
+
+            setMappingForm({ pin: "", employeeId: "" });
+        }, "Employee PIN mapping created");
+    }
+
+    async function toggleDevice(device: Device) {
+        await runAction(async () => {
+            await request(`/api/v1/integrations/biometric/devices/${device.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                    status: device.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                }),
+            });
+        }, "Device status updated");
+    }
+
+    async function revokeAgent(agent: Agent) {
+        if (!window.confirm(`Revoke agent "${agent.name}"? Its token will stop working.`)) {
+            return;
+        }
+
+        await runAction(async () => {
+            await request(`/api/v1/integrations/biometric/agents/${agent.id}`, {
+                method: "DELETE",
+            });
+        }, "Agent revoked");
+    }
+
+    async function deleteMapping(mapping: Mapping) {
+        if (!selectedDeviceId) return;
+
+        if (!window.confirm(`Remove PIN ${mapping.pin} mapping?`)) return;
+
+        await runAction(async () => {
+            await request(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/mappings/${mapping.id}`,
+                { method: "DELETE" },
+            );
+        }, "PIN mapping removed");
+    }
+
+    async function retryPunch(punch: Punch) {
+        if (!selectedDeviceId) return;
+
+        await runAction(async () => {
+            await request(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/punches/${punch.id}/retry`,
+                { method: "POST" },
+            );
+        }, `Punch ${punch.pin} retry completed`);
+    }
+
+    async function copyToken() {
+        try {
+            await navigator.clipboard.writeText(newToken);
+            setSuccess("Agent token copied to clipboard");
+        } catch {
+            setError("Unable to copy token. Select and copy it manually.");
+        }
+    }
+
+    if (!canManage) {
+        return (
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
+                Only company owners and admins can manage biometric integrations.
+            </div>
+        );
+    }
+
+    if (loading) {
+        return <p className="text-sm text-white/50">Loading biometric settings...</p>;
+    }
+
+    const selectedDevice = devices.find(
+        (device) => device.id === selectedDeviceId,
+    );
+
+    return (
+        <div className="space-y-5">
+            <div>
+                <h3 className="text-lg font-semibold text-white">Biometric integration</h3>
+                <p className="mt-1 text-sm text-white/50">
+                    Manage attendance devices, local agents and employee PIN mappings.
+                </p>
+            </div>
+
+            {error && (
+                <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">
+                    {error}
+                </div>
+            )}
+
+            {success && (
+                <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200">
+                    {success}
+                </div>
+            )}
+
+            {newToken && (
+                <section className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4">
+                    <div>
+                        <h4 className="font-semibold text-amber-100">
+                            Copy your new agent token
+                        </h4>
+                        <p className="mt-1 text-sm text-amber-100/70">
+                            This token is shown only once. Save it securely in the agent configuration.
+                        </p>
+                    </div>
+
+                    <textarea
+                        readOnly
+                        value={newToken}
+                        rows={3}
+                        className={inputClass}
+                    />
+
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className={primaryButtonClass} onClick={copyToken}>
+                            Copy token
+                        </button>
+                        <button
+                            type="button"
+                            className={buttonClass}
+                            onClick={() => setNewToken("")}
+                        >
+                            I've saved it
+                        </button>
+                    </div>
+                </section>
+            )}
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 className="font-semibold text-white">Attendance devices</h4>
+                        <p className="text-xs text-white/45">
+                            {devices.length} configured device(s)
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        className={primaryButtonClass}
+                        onClick={() => setShowDeviceForm((value) => !value)}
+                    >
+                        {showDeviceForm ? "Cancel" : "+ Add device"}
+                    </button>
+                </div>
+
+                {showDeviceForm && (
+                    <form onSubmit={createDevice} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
+                        <label className="space-y-1 text-xs text-white/60">
+                            Device name *
+                            <input
+                                required
+                                className={inputClass}
+                                value={deviceForm.name}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, name: e.target.value })}
+                                placeholder="Head Office K40"
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Vendor
+                            <input
+                                className={inputClass}
+                                value={deviceForm.vendor}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, vendor: e.target.value })}
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Model
+                            <input
+                                className={inputClass}
+                                value={deviceForm.deviceModel}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, deviceModel: e.target.value })}
+                                placeholder="K40"
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Serial number
+                            <input
+                                className={inputClass}
+                                value={deviceForm.serialNumber}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, serialNumber: e.target.value })}
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Connection type *
+                            <select
+                                className={inputClass}
+                                value={deviceForm.connectionType}
+                                onChange={(e) =>
+                                    setDeviceForm({
+                                        ...deviceForm,
+                                        connectionType: e.target.value as ConnectionType,
+                                        agentId: "",
+                                    })
+                                }
+                            >
+                                <option value="LOCAL_AGENT">Local agent</option>
+                                <option value="ADMS">ADMS / Push</option>
+                                <option value="CLOUD">Vendor cloud</option>
+                            </select>
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Branch
+                            <select
+                                className={inputClass}
+                                value={deviceForm.locationId}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, locationId: e.target.value })}
+                            >
+                                <option value="">No branch assigned</option>
+                                {branches.map((branch) => (
+                                    <option key={branch.id} value={branch.id}>{branch.name}</option>
+                                ))}
+                            </select>
+                        </label>
+
+                        {deviceForm.connectionType === "LOCAL_AGENT" && (
+                            <label className="space-y-1 text-xs text-white/60">
+                                Agent
+                                <select
+                                    className={inputClass}
+                                    value={deviceForm.agentId}
+                                    onChange={(e) => setDeviceForm({ ...deviceForm, agentId: e.target.value })}
+                                >
+                                    <option value="">Select an agent</option>
+                                    {agents.filter((agent) => agent.status === "ACTIVE").map((agent) => (
+                                        <option key={agent.id} value={agent.id}>{agent.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Device IP address
+                            <input
+                                className={inputClass}
+                                value={deviceForm.ipAddress}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, ipAddress: e.target.value })}
+                                placeholder="192.168.1.201"
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Port
+                            <input
+                                type="number"
+                                min="1"
+                                max="65535"
+                                className={inputClass}
+                                value={deviceForm.port}
+                                onChange={(e) => setDeviceForm({ ...deviceForm, port: e.target.value })}
+                            />
+                        </label>
+
+                        <div className="flex items-center gap-2 md:col-span-2">
+                            <button disabled={saving} className={primaryButtonClass}>
+                                {saving ? "Saving..." : "Create device"}
+                            </button>
+                            <button
+                                type="button"
+                                className={buttonClass}
+                                onClick={() => setShowDeviceForm(false)}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {devices.length === 0 ? (
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                        No biometric devices configured yet.
+                    </p>
+                ) : (
+                    <div className="space-y-2">
+                        {devices.map((device) => (
+                            <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
+                                <div className="min-w-0">
+                                    <p className="font-medium text-white">{device.name}</p>
+                                    <p className="mt-1 text-xs text-white/45">
+                                        {device.vendor} {device.deviceModel ?? ""}
+                                        {" · "}{device.connectionType.replace("_", " ")}
+                                        {device.location ? ` · ${device.location.name}` : ""}
+                                    </p>
+                                    <p className="mt-1 text-xs text-white/40">
+                                        {device.agent?.name ?? "No agent"}
+                                        {" · "}{device._count.mappings} mapping(s)
+                                        {" · "}{device._count.punches} punch(es)
+                                    </p>
+                                    <p className="mt-1 text-xs text-white/40">
+                                        Last seen: {dateLabel(device.lastSeenAt)}
+                                    </p>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <span className={`rounded-full px-2 py-1 text-xs ${device.status === "ACTIVE" ? "bg-emerald-400/10 text-emerald-200" : "bg-white/10 text-white/50"}`}>
+                                        {device.status}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={saving}
+                                        className={buttonClass}
+                                        onClick={() => void toggleDevice(device)}
+                                    >
+                                        {device.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 className="font-semibold text-white">Local agents</h4>
+                        <p className="text-xs text-white/45">
+                            {agents.length} registered agent(s)
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        className={primaryButtonClass}
+                        onClick={() => setShowAgentForm((value) => !value)}
+                    >
+                        {showAgentForm ? "Cancel" : "+ Create agent"}
+                    </button>
+                </div>
+
+                {showAgentForm && (
+                    <form onSubmit={createAgent} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
+                        <label className="space-y-1 text-xs text-white/60">
+                            Agent name *
+                            <input
+                                required
+                                className={inputClass}
+                                value={agentForm.name}
+                                onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
+                                placeholder="Head Office Attendance Agent"
+                            />
+                        </label>
+
+                        <label className="space-y-1 text-xs text-white/60">
+                            Agent version
+                            <input
+                                className={inputClass}
+                                value={agentForm.version}
+                                onChange={(e) => setAgentForm({ ...agentForm, version: e.target.value })}
+                                placeholder="0.1.0"
+                            />
+                        </label>
+
+                        <button disabled={saving} className={`${primaryButtonClass} md:col-span-2`}>
+                            {saving ? "Creating..." : "Create agent"}
+                        </button>
+                    </form>
+                )}
+
+                {agents.length === 0 ? (
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                        No agents registered yet.
+                    </p>
+                ) : (
+                    <div className="space-y-2">
+                        {agents.map((agent) => (
+                            <div key={agent.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
+                                <div>
+                                    <p className="font-medium text-white">{agent.name}</p>
+                                    <p className="mt-1 text-xs text-white/45">
+                                        Version {agent.version ?? "Unknown"}
+                                        {" · "}{agent._count.devices} device(s)
+                                        {" · "}{agent._count.punches} punch(es)
+                                    </p>
+                                    <p className="mt-1 text-xs text-white/40">
+                                        Last seen: {dateLabel(agent.lastSeenAt)}
+                                    </p>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <span className={`rounded-full px-2 py-1 text-xs ${agent.status === "ACTIVE" ? "bg-emerald-400/10 text-emerald-200" : "bg-red-400/10 text-red-200"}`}>
+                                        {agent.status}
+                                    </span>
+                                    {agent.status === "ACTIVE" && (
+                                        <button
+                                            type="button"
+                                            disabled={saving}
+                                            className={buttonClass}
+                                            onClick={() => void revokeAgent(agent)}
+                                        >
+                                            Revoke
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div>
+                    <h4 className="font-semibold text-white">Employee PIN mappings</h4>
+                    <p className="mt-1 text-xs text-white/45">
+                        Match the PIN enrolled on a physical device to an Opsora employee.
+                    </p>
+                </div>
+
+                <label className="block space-y-1 text-xs text-white/60">
+                    Select device
+                    <select
+                        className={inputClass}
+                        value={selectedDeviceId}
+                        onChange={(e) => setSelectedDeviceId(e.target.value)}
+                    >
+                        {devices.length === 0 && <option value="">No devices available</option>}
+                        {devices.map((device) => (
+                            <option key={device.id} value={device.id}>{device.name}</option>
+                        ))}
+                    </select>
+                </label>
+
+                {selectedDevice && (
+                    <>
+                        <form id="biometric-mapping-form" onSubmit={createMapping} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
+                            <label className="space-y-1 text-xs text-white/60">
+                                Device PIN *
+                                <input
+                                    required
+                                    className={inputClass}
+                                    value={mappingForm.pin}
+                                    onChange={(e) => setMappingForm({ ...mappingForm, pin: e.target.value })}
+                                    placeholder="e.g. 5"
+                                />
+                            </label>
+
+                            <label className="space-y-1 text-xs text-white/60">
+                                Employee *
+                                <select
+                                    required
+                                    className={inputClass}
+                                    value={mappingForm.employeeId}
+                                    onChange={(e) => setMappingForm({ ...mappingForm, employeeId: e.target.value })}
+                                >
+                                    <option value="">Select employee</option>
+                                    {employees.map((employee) => (
+                                        <option key={employee.id} value={employee.id}>
+                                            {employee.firstName} {employee.lastName}
+                                            {employee.jobTitle ? ` · ${employee.jobTitle}` : ""}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+
+                            <button
+                                disabled={saving || !employees.length}
+                                className={`${primaryButtonClass} md:col-span-2`}
+                            >
+                                Add PIN mapping
+                            </button>
+                        </form>
+
+                        {mappings.length === 0 ? (
+                            <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                                No employee PIN mappings for this device.
+                            </p>
+                        ) : (
+                            <div className="space-y-2">
+                                {mappings.map((mapping) => (
+                                    <div key={mapping.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
+                                        <div>
+                                            <p className="font-medium text-white">
+                                                PIN {mapping.pin}
+                                            </p>
+                                            <p className="mt-1 text-xs text-white/50">
+                                                {mapping.employee.firstName} {mapping.employee.lastName}
+                                                {mapping.employee.jobTitle ? ` · ${mapping.employee.jobTitle}` : ""}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={saving}
+                                            className={buttonClass}
+                                            onClick={() => void deleteMapping(mapping)}
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </>
+                )}
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.03] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 className="font-semibold text-white">Unmapped device PINs</h4>
+                        <p className="mt-1 text-xs text-white/45">
+                            Pending punches waiting for an employee PIN mapping.
+                        </p>
+                    </div>
+
+                    <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs text-amber-200">
+                        {unmappedPins.reduce((total, item) => total + item.pendingCount, 0)} pending punches
+                    </span>
+                </div>
+
+                {unmappedPins.length === 0 ? (
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                        No unmapped PINs. All pending punches have an employee mapping.
+                    </p>
+                ) : (
+                    <div className="space-y-2">
+                        {unmappedPins.map((item) => (
+                            <div
+                                key={item.pin}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3"
+                            >
+                                <div>
+                                    <p className="font-medium text-white">
+                                        Device PIN {item.pin}
+                                    </p>
+                                    <p className="mt-1 text-xs text-amber-200">
+                                        {item.pendingCount} pending {item.pendingCount === 1 ? "punch" : "punches"}
+                                    </p>
+                                    <p className="mt-1 text-xs text-white/40">
+                                        First: {dateLabel(item.firstPunchAt)}
+                                    </p>
+                                    <p className="text-xs text-white/40">
+                                        Latest: {dateLabel(item.lastPunchAt)}
+                                    </p>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    disabled={saving || !employees.length}
+                                    className={primaryButtonClass}
+                                    onClick={() => {
+                                        selectUnmappedPin(item.pin);
+                                        document.getElementById("biometric-mapping-form")?.scrollIntoView({
+                                            behavior: "smooth",
+                                            block: "center",
+                                        });
+                                    }}
+                                >
+                                    Map to employee
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 className="font-semibold text-white">Punch history</h4>
+                        <p className="mt-1 text-xs text-white/45">
+                            Recent attendance events received from this biometric device.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        className={buttonClass}
+                        disabled={punchesLoading || !selectedDeviceId}
+                        onClick={() => void loadPunches()}
+                    >
+                        {punchesLoading ? "Loading..." : "Refresh history"}
+                    </button>
+                </div>
+
+                {!selectedDeviceId ? (
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                        Select a device to view its punch history.
+                    </p>
+                ) : punchesLoading && punches.length === 0 ? (
+                    <p className="p-4 text-sm text-white/45">
+                        Loading punch history...
+                    </p>
+                ) : punches.length === 0 ? (
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                        No biometric punches received from this device yet.
+                    </p>
+                ) : (
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[700px] text-left text-sm">
+                                <thead>
+                                    <tr className="border-b border-white/10 text-xs text-white/45">
+                                        <th className="px-3 py-3">Employee</th>
+                                        <th className="px-3 py-3">PIN</th>
+                                        <th className="px-3 py-3">Punch time</th>
+                                        <th className="px-3 py-3">Received</th>
+                                        <th className="px-3 py-3">Status</th>
+                                        <th className="px-3 py-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {punches.map((punch) => (
+                                        <tr key={punch.id} className="border-b border-white/5">
+                                            <td className="px-3 py-3">
+                                                {punch.employee ? (
+                                                    <>
+                                                        <p className="font-medium text-white">
+                                                            {punch.employee.firstName} {punch.employee.lastName}
+                                                        </p>
+                                                        <p className="text-xs text-white/40">
+                                                            {punch.employee.jobTitle ?? "Employee"}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-amber-200">
+                                                        Unmapped PIN
+                                                    </span>
+                                                )}
+                                            </td>
+
+                                            <td className="px-3 py-3 text-white/70">
+                                                {punch.pin}
+                                            </td>
+
+                                            <td className="px-3 py-3 text-white/70">
+                                                {new Date(punch.occurredAt).toLocaleString()}
+                                            </td>
+
+                                            <td className="px-3 py-3 text-white/50">
+                                                {new Date(punch.receivedAt).toLocaleString()}
+                                            </td>
+
+                                            <td className="px-3 py-3">
+                                                <span
+                                                    className={`rounded-full px-2 py-1 text-xs ${punch.status === "PROCESSED"
+                                                        ? "bg-emerald-400/10 text-emerald-200"
+                                                        : punch.status === "FAILED"
+                                                            ? "bg-red-400/10 text-red-200"
+                                                            : punch.status === "IGNORED"
+                                                                ? "bg-white/10 text-white/60"
+                                                                : "bg-amber-400/10 text-amber-200"
+                                                        }`}
+                                                >
+                                                    {punch.status}
+                                                </span>
+
+                                                {punch.errorMessage && (
+                                                    <p className="mt-1 max-w-[180px] text-xs text-red-300">
+                                                        {punch.errorMessage}
+                                                    </p>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-3">
+                                                {punch.status === "FAILED" && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={saving}
+                                                        className={buttonClass}
+                                                        onClick={() => void retryPunch(punch)}
+                                                    >
+                                                        Retry
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-xs text-white/45">
+                                Page {punchesPage} of {punchesTotalPages}
+                            </p>
+
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    className={buttonClass}
+                                    disabled={punchesPage <= 1 || punchesLoading}
+                                    onClick={() => setPunchesPage((page) => page - 1)}
+                                >
+                                    Previous
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className={buttonClass}
+                                    disabled={punchesPage >= punchesTotalPages || punchesLoading}
+                                    onClick={() => setPunchesPage((page) => page + 1)}
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </section>
+
+
+            <div className="flex justify-end">
+                <button type="button" className={buttonClass} onClick={() => void loadData()}>
+                    Refresh biometric data
+                </button>
+            </div>
+        </div>
+    );
+}

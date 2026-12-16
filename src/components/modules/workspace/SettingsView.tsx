@@ -26,6 +26,7 @@ import {
   formatAuditField,
   formatAuditValue,
 } from "@/lib/audit-log-utils";
+import { BiometricSettings } from "./BiometricSettings";
 
 const tabs = [
   { id: "company", label: "Company" },
@@ -1626,18 +1627,30 @@ export function SettingsView({
 
 
       {tab === "integrations" && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {integrations.map((integration, index) => (
-            <GlassCard
-              key={integration.name}
-              delay={60 + index * 60}
-              title={integration.name}
-              icon={<Plug size={15} />}
-            >
-              <p className="text-sm text-white/60">{integration.desc}</p>
-              <Badge>Not configured</Badge>
-            </GlassCard>
-          ))}
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {integrations
+              .filter((integration) => integration.name !== "ZKTeco biometric")
+              .map((integration, index) => (
+                <GlassCard
+                  key={integration.name}
+                  delay={60 + index * 60}
+                  title={integration.name}
+                  icon={<Plug size={15} />}
+                >
+                  <p className="text-sm text-white/60">{integration.desc}</p>
+                  <Badge>Not configured</Badge>
+                </GlassCard>
+              ))}
+          </div>
+
+          <GlassCard
+            title="ZKTeco biometric"
+            icon={<Plug size={15} />}
+            delay={100}
+          >
+            <BiometricSettings canManage={canManage} />
+          </GlassCard>
         </div>
       )}
 

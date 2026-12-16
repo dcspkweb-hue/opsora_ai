@@ -1,0 +1,236 @@
+
+import "server-only";
+
+import { db } from "@/server/db";
+import { ApiError } from "@/server/http";
+import { hashToken } from "@/server/auth/tokens";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { processPendingBiometricPunches } from "@/modules/integrations/biometric/processor";
+
+export async function authenticateBiometricAgent(
+    authorization: string | null,
+) {
+    if (!authorization?.startsWith("Bearer ")) {
+        throw new ApiError(401, "Agent token is required");
+    }
+
+    const token = authorization.slice(7).trim();
+
+    if (!token) {
+        throw new ApiError(401, "Agent token is required");
+    }
+
+    const agent = await db.biometricAgent.findUnique({
+        where: {
+            tokenHash: hashToken(token),
+        },
+        select: {
+            id: true,
+            companyId: true,
+            name: true,
+            status: true,
+        },
+    });
+
+    if (!agent || agent.status !== "ACTIVE") {
+        throw new ApiError(401, "Invalid or revoked agent token");
+    }
+
+    return agent;
+}
+
+export async function updateBiometricHeartbeat(
+    agentId: string,
+    deviceId: string,
+    online: boolean,
+    serialNumber?: string,
+) {
+    const agent = await db.biometricAgent.findFirst({
+        where: {
+            id: agentId,
+            status: "ACTIVE",
+        },
+        select: {
+            id: true,
+            companyId: true,
+        },
+    });
+
+    if (!agent) {
+        throw new ApiError(401, "Agent is inactive or revoked");
+    }
+
+    const device = await db.biometricDevice.findFirst({
+        where: {
+            id: deviceId,
+            companyId: agent.companyId,
+            agentId: agent.id,
+            connectionType: "LOCAL_AGENT",
+            status: "ACTIVE",
+        },
+        select: {
+            id: true,
+            serialNumber: true,
+        },
+    });
+
+    if (!device) {
+        throw new ApiError(
+            403,
+            "Device is not assigned to this active agent",
+        );
+    }
+
+    const now = new Date();
+
+    await db.$transaction([
+        db.biometricAgent.update({
+            where: { id: agent.id },
+            data: { lastSeenAt: now },
+        }),
+        db.biometricDevice.update({
+            where: { id: device.id },
+            data: {
+                lastSeenAt: now,
+                ...(serialNumber && !device.serialNumber
+                    ? { serialNumber }
+                    : {}),
+            },
+        }),
+    ]);
+
+    return {
+        ok: true,
+        online,
+        lastSeenAt: now,
+    };
+}
+
+
+export const biometricPunchBatchInput = z.object({
+    deviceId: z.string().trim().min(1),
+    punches: z.array(
+        z.object({
+            recordId: z.string().trim().min(1).max(100).optional(),
+            pin: z.string().trim().min(1).max(80),
+            time: z.string().datetime({ offset: true }),
+            state: z.number().int().optional(),
+            verifyMode: z.number().int().optional(),
+        }),
+    ).min(1).max(500),
+});
+
+export async function ingestBiometricPunches(
+    agentId: string,
+    input: z.infer<typeof biometricPunchBatchInput>,
+) {
+    const agent = await db.biometricAgent.findFirst({
+        where: {
+            id: agentId,
+            status: "ACTIVE",
+        },
+        select: {
+            id: true,
+            companyId: true,
+        },
+    });
+
+    if (!agent) {
+        throw new ApiError(401, "Agent is inactive or revoked");
+    }
+
+    const device = await db.biometricDevice.findFirst({
+        where: {
+            id: input.deviceId,
+            companyId: agent.companyId,
+            agentId: agent.id,
+            connectionType: "LOCAL_AGENT",
+            status: "ACTIVE",
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    if (!device) {
+        throw new ApiError(
+            403,
+            "Device is not assigned to this active agent",
+        );
+    }
+
+    const now = new Date();
+
+    const events = input.punches.map((punch) => {
+        const occurredAt = new Date(punch.time);
+
+        const eventKey = createHash("sha256")
+            .update(
+                punch.recordId
+                    ? `zkteco:${punch.recordId}`
+                    : JSON.stringify([
+                        punch.pin,
+                        punch.time,
+                        punch.state ?? null,
+                        punch.verifyMode ?? null,
+                    ]),
+            )
+            .digest("hex");
+
+        return {
+            companyId: agent.companyId,
+            deviceId: device.id,
+            agentId: agent.id,
+            eventKey,
+            pin: punch.pin,
+            occurredAt,
+            punchType: punch.state === undefined
+                ? null
+                : String(punch.state),
+            status: "PENDING" as const,
+            rawPayload: {
+                state: punch.state ?? null,
+                verifyMode: punch.verifyMode ?? null,
+            },
+        };
+    });
+
+    const result = await db.$transaction(async (tx) => {
+        let inserted = 0;
+
+        for (const event of events) {
+            const created = await tx.biometricPunch.createMany({
+                data: [event],
+                skipDuplicates: true,
+            });
+
+            inserted += created.count;
+        }
+
+        await tx.biometricAgent.update({
+            where: { id: agent.id },
+            data: { lastSeenAt: now },
+        });
+
+        await tx.biometricDevice.update({
+            where: { id: device.id },
+            data: { lastSeenAt: now },
+        });
+
+        return inserted;
+    });
+
+    const processing = await processPendingBiometricPunches(
+        agent.companyId,
+        device.id,
+    );
+
+    return {
+        ok: true,
+        received: events.length,
+        inserted: result,
+        duplicates: events.length - result,
+        processing,
+    };
+}
