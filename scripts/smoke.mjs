@@ -80,8 +80,10 @@ try {
   assert.ok(ready, "Next.js did not serve /login within 90 seconds.");
 
   const rootResponse = await fetch(baseUrl, { redirect: "manual" });
-  assert.ok([307, 308].includes(rootResponse.status), `Expected / to redirect, received ${rootResponse.status}.`);
-  assert.equal(new URL(rootResponse.headers.get("location"), baseUrl).pathname, "/dashboard");
+  assert.equal(rootResponse.status, 200, `Expected the landing page at /, received ${rootResponse.status}.`);
+  const landingHtml = await rootResponse.text();
+  assert.match(landingHtml, /Get Started/);
+  assert.match(landingHtml, /href="\/login"/, "Get Started should lead to the sign-in screen.");
 
   const dashboardResponse = await fetch(`${baseUrl}/dashboard`, { redirect: "manual" });
   assert.equal(dashboardResponse.status, 307, "Unauthenticated dashboard access should redirect.");
@@ -93,7 +95,7 @@ try {
   assert.equal(loginResponse.status, 200);
   assert.match(loginResponse.headers.get("content-type") ?? "", /text\/html/);
   assert.match(await loginResponse.text(), /Email address/);
-  console.log("Smoke test passed: home redirect, protected dashboard, and login page.");
+  console.log("Smoke test passed: landing page, protected dashboard, and login page.");
 } catch (error) {
   console.error("Smoke test failed:", error);
   if (output.length) console.error(output.join(""));
