@@ -97,6 +97,9 @@ model Company {
   suggestions       Suggestion[]
   rules             AutomationRule[]
   agentActions      AgentAction[]
+  attendanceDevices AttendanceDevice[]
+  deviceUserMaps    DeviceUserMap[]
+  attendanceRawLogs AttendanceRawLog[]
 }
 
 model Location {
@@ -112,6 +115,7 @@ model Location {
   employees Employee[]
   shifts    Shift[]
   managers  ManagerScope[]
+  attendanceDevices AttendanceDevice[]
   createdAt DateTime       @default(now())
 
   @@index([companyId])
@@ -296,9 +300,11 @@ model Employee {
   postReads     PostRead[]
   comments      Comment[]
   posts         Post[]
+  deviceUserMaps DeviceUserMap[]
   createdAt     DateTime           @default(now())
 
   @@unique([userId, companyId])
+  @@unique([id, companyId])
   @@index([companyId])
 }
 
@@ -404,6 +410,7 @@ model Attendance {
   inLng       Float?
   minutesLate Int       @default(0)
   source      String    @default("web") // web | mobile | biometric | kiosk
+  rawLogs     AttendanceRawLog[]
   createdAt   DateTime  @default(now())
 
   @@index([companyId, clockIn])
@@ -702,4 +709,108 @@ model RateLimitBucket {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+// ---------- Biometric attendance devices ----------
+//
+// Three ways a device can reach Opsora, all feeding the same ingest pipeline:
+//   AGENT  Bridge Agent on the branch LAN polls the device (ZKTeco pull protocol, etc.)
+//   ADMS   the device pushes to /iclock/* itself (ZKTeco ADMS / "Cloud Server" setting)
+//   CLOUD  a server-side connector pulls from the vendor's cloud API
+
+enum AttendanceDeviceStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum AttendanceConnectionType {
+  AGENT
+  ADMS
+  CLOUD
+}
+
+model AttendanceDevice {
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  name           String
+  connectionType AttendanceConnectionType @default(AGENT)
+  vendor         String                   @default("zkteco")
+  model          String?
+  // AGENT: bound on first contact. ADMS: identifies the device and is unique across
+  // ALL companies (partial unique index in the migration), so pushes cannot be misrouted.
+  serialNumber   String?
+  status         AttendanceDeviceStatus   @default(ACTIVE)
+  // Optional source-IP allowlist (exact IPs or IPv4 CIDRs). Strongly advised for ADMS.
+  allowedIps     String[]                 @default([])
+
+  // AGENT only. Only the SHA-256 of the key is stored; the key is shown once.
+  apiKeyHash   String?   @unique
+  apiKeyPrefix String?
+  keyRotatedAt DateTime?
+
+  // CLOUD only: which connector, and the device's id in the vendor cloud.
+  cloudProvider   String?
+  cloudExternalId String?
+
+  lastSeenAt   DateTime?
+  lastPunchAt  DateTime?
+  agentVersion String?
+
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  userMaps DeviceUserMap[]
+  rawLogs  AttendanceRawLog[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, serialNumber])
+  @@index([companyId])
+}
+
+// Links the user number (PIN) stored on a device to an Opsora employee of the SAME company.
+// Composite foreign keys make cross-company links impossible at the database level.
+model DeviceUserMap {
+  id         String           @id @default(cuid())
+  companyId  String
+  company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId   String
+  device     AttendanceDevice @relation(fields: [deviceId, companyId], references: [id, companyId], onDelete: Cascade)
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId, companyId], references: [id, companyId], onDelete: Cascade)
+  pin        String
+  createdAt  DateTime         @default(now())
+
+  @@unique([deviceId, pin])
+  @@unique([deviceId, employeeId])
+  @@index([companyId, employeeId])
+}
+
+// Every punch exactly as the device reported it, with the channel it came through.
+// Only the processing result is ever updated. The unique key makes ingest idempotent.
+model AttendanceRawLog {
+  id           String                   @id @default(cuid())
+  companyId    String
+  company      Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId     String
+  device       AttendanceDevice         @relation(fields: [deviceId, companyId], references: [id, companyId], onDelete: Cascade)
+  channel      AttendanceConnectionType
+  pin          String
+  punchedAt    DateTime
+  verifyMode   Int?
+  deviceState  Int?
+  // PENDING | CLOCK_IN | CLOCK_OUT | DOUBLE_TAP | OUT_OF_ORDER | UNMAPPED | EMPLOYEE_EXITED | STALE_CLOSED_CLOCK_IN
+  result       String
+  employeeId   String?
+  attendanceId String?
+  attendance   Attendance?              @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  receivedAt   DateTime                 @default(now())
+
+  @@unique([deviceId, pin, punchedAt])
+  @@index([companyId, punchedAt])
+  @@index([deviceId, pin, result])
 }

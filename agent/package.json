@@ -1,0 +1,23 @@
+{
+  "name": "opsora-attendance-agent",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Opsora Bridge Agent: reads biometric attendance devices on the branch LAN and pushes punches to Opsora.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "probe": "tsx src/probe.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zkteco-js": "1.7.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.23.16",
+    "typescript": "^5"
+  }
+}

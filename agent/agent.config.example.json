@@ -1,0 +1,19 @@
+{
+  "apiBaseUrl": "https://YOUR-OPSORA-DOMAIN",
+  "dataDir": "./data",
+  "devices": [
+    {
+      "name": "Head Office K40",
+      "deviceId": "PASTE_DEVICE_ID_FROM_OPSORA",
+      "apiKey": "env:OPSORA_KEY_HEAD_OFFICE",
+      "driver": "auto",
+      "ip": "192.168.18.201",
+      "port": 4370,
+      "mode": "poll",
+      "pollSeconds": 10,
+      "timeoutMs": 10000,
+      "backfillDays": 31,
+      "syncClock": false
+    }
+  ]
+}

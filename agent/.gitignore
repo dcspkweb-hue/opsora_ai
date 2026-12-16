@@ -1,0 +1,5 @@
+node_modules/
+# Contains the device API key. Never commit it.
+agent.config.json
+# Offline queue, sync state and rejected batches.
+data/

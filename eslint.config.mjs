@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Bridge Agent is a separate Node package with its own tsconfig.
+    "agent/**",
   ]),
 ]);
 

@@ -9,7 +9,7 @@ type AuthRateLimitOptions = {
     windowMs: number;
 };
 
-function getClientIp(req: Request): string {
+export function getClientIp(req: Request): string {
     // These headers must be set/sanitized by your trusted hosting proxy.
     const forwardedFor = req.headers.get("x-forwarded-for");
 

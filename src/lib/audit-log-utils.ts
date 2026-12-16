@@ -11,6 +11,13 @@ const ACTION_LABELS: Record<string, string> = {
     "academy.quiz_question.update": "Quiz Question Updated",
     "academy.quiz_question.delete": "Quiz Question Deleted",
 
+    "attendance.device.create": "Attendance Device Registered",
+    "attendance.device.update": "Attendance Device Updated",
+    "attendance.device.delete": "Attendance Device Removed",
+    "attendance.device.rotate_key": "Attendance Device Key Rotated",
+    "attendance.device_user.link": "Device PIN Linked",
+    "attendance.device_user.unlink": "Device PIN Unlinked",
+
     "connect.post.create": "Announcement Created",
 
     "employee.account.link": "Employee Account Linked",
@@ -58,6 +65,9 @@ const FIELD_LABELS: Record<string, string> = {
     updatedAt: "Updated At",
     isArchived: "Archived",
     mustAck: "Acknowledgement Required",
+    pin: "Device PIN",
+    deviceId: "Device",
+    keyRotatedAt: "Key Rotated At",
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -66,6 +76,8 @@ const ENTITY_LABELS: Record<string, string> = {
     CourseMaterial: "Course Material",
     CourseEnrollment: "Course Enrollment",
     OrganizationMember: "Organization Member",
+    AttendanceDevice: "Attendance Device",
+    DeviceUserMap: "Device PIN Link",
 };
 
 function titleCase(value: string): string {
