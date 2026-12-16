@@ -390,6 +390,19 @@ export function BiometricSettings({
         }, "Device status updated");
     }
 
+
+    async function assignDeviceAgent(device: Device, agentId: string) {
+        await runAction(async () => {
+            await request(`/api/v1/integrations/biometric/devices/${device.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                    agentId: agentId || null,
+                }),
+            });
+        }, "Device agent assignment updated");
+    }
+
+
     async function revokeAgent(agent: Agent) {
         if (!window.confirm(`Revoke agent "${agent.name}"? Its token will stop working.`)) {
             return;
@@ -434,6 +447,18 @@ export function BiometricSettings({
             setError("Unable to copy token. Select and copy it manually.");
         }
     }
+
+
+    async function copyDeviceId(deviceId: string) {
+        try {
+            await navigator.clipboard.writeText(deviceId);
+            setSuccess("Device ID copied to clipboard");
+            setError("");
+        } catch {
+            setError("Unable to copy device ID. Please select and copy it manually.");
+        }
+    }
+
 
     if (!canManage) {
         return (
@@ -659,6 +684,21 @@ export function BiometricSettings({
                             <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
                                 <div className="min-w-0">
                                     <p className="font-medium text-white">{device.name}</p>
+
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <code className="rounded-md bg-black/30 px-2 py-1 text-xs text-cyan-200">
+                                            {device.id}
+                                        </code>
+                                        <button
+                                            type="button"
+                                            className={buttonClass}
+                                            disabled={saving}
+                                            onClick={() => void copyDeviceId(device.id)}
+                                        >
+                                            Copy ID
+                                        </button>
+                                    </div>
+
                                     <p className="mt-1 text-xs text-white/45">
                                         {device.vendor} {device.deviceModel ?? ""}
                                         {" · "}{device.connectionType.replace("_", " ")}
@@ -674,10 +714,32 @@ export function BiometricSettings({
                                     </p>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {device.connectionType === "LOCAL_AGENT" && (
+                                        <select
+                                            className={inputClass}
+                                            value={device.agentId ?? ""}
+                                            disabled={saving}
+                                            onChange={(e) =>
+                                                void assignDeviceAgent(device, e.target.value)
+                                            }
+                                        >
+                                            <option value="">No agent assigned</option>
+                                            {agents
+                                                .filter((agent) => agent.status === "ACTIVE")
+                                                .map((agent) => (
+                                                    <option key={agent.id} value={agent.id}>
+                                                        {agent.name}
+                                                    </option>
+                                                ))}
+                                        </select>
+                                    )}
+
                                     <span className={`rounded-full px-2 py-1 text-xs ${device.status === "ACTIVE" ? "bg-emerald-400/10 text-emerald-200" : "bg-white/10 text-white/50"}`}>
                                         {device.status}
                                     </span>
+
                                     <button
                                         type="button"
                                         disabled={saving}
@@ -687,6 +749,7 @@ export function BiometricSettings({
                                         {device.status === "ACTIVE" ? "Deactivate" : "Activate"}
                                     </button>
                                 </div>
+
                             </div>
                         ))}
                     </div>
