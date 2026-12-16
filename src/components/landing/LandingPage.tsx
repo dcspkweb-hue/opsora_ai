@@ -57,22 +57,53 @@ const facts = [
   { value: "24/7", label: "Ora, your AI operations copilot" },
 ];
 
-function Section({ id, eyebrow, title, text, children, className }: { id?: string; eyebrow: string; title: ReactNode; text?: string; children: ReactNode; className?: string }) {
+/** dark = navy glass, light = white, cream = soft gold. */
+type Tone = "dark" | "light" | "cream";
+
+const toneBg: Record<Tone, string> = {
+  dark: "",
+  light: "bg-white text-navy-900",
+  cream: "bg-gold-50 text-navy-900",
+};
+
+/** Light cards for white/cream sections. */
+const lightCard = "rounded-[1.5rem] border border-navy-900/10 bg-white shadow-[0_18px_40px_-24px_rgba(40,36,95,0.35)]";
+
+/** Gold emphasis: gradient text on navy, a gold marker under navy text on white (readable). */
+function Accent({ tone = "dark", children }: { tone?: Tone; children: ReactNode }) {
+  if (tone === "dark") return <span className="text-gradient-gold">{children}</span>;
   return (
-    <section id={id} className={cn("mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-20 sm:px-6 lg:py-28", className)}>
-      <div className="mx-auto max-w-2xl text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-300">{eyebrow}</p>
-        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
-        {text && <p className="mt-4 text-base leading-relaxed text-white/65 sm:text-lg">{text}</p>}
+    <span className="bg-[linear-gradient(transparent_58%,var(--color-gold-300)_58%,var(--color-gold-400)_92%,transparent_92%)] px-1 text-navy-800">
+      {children}
+    </span>
+  );
+}
+
+function Section({ id, tone = "dark", eyebrow, title, text, children }: { id?: string; tone?: Tone; eyebrow: string; title: ReactNode; text?: string; children: ReactNode }) {
+  const dark = tone === "dark";
+  return (
+    <section id={id} className={cn("scroll-mt-16", toneBg[tone])}>
+      <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className={cn("text-xs font-semibold uppercase tracking-[0.2em]", dark ? "text-gold-300" : "text-gold-700")}>{eyebrow}</p>
+          <h2 className={cn("mt-3 text-3xl font-bold tracking-tight sm:text-4xl", !dark && "text-navy-800")}>{title}</h2>
+          {text && <p className={cn("mt-4 text-base leading-relaxed sm:text-lg", dark ? "text-white/65" : "text-navy-900/65")}>{text}</p>}
+        </div>
+        <div className="mt-12 lg:mt-16">{children}</div>
       </div>
-      <div className="mt-12 lg:mt-16">{children}</div>
     </section>
   );
 }
 
-function IconBadge({ icon: I, className }: { icon: Icon; className?: string }) {
+function IconBadge({ icon: I, tone = "dark", className }: { icon: Icon; tone?: Tone; className?: string }) {
   return (
-    <span className={cn("grid size-11 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/10 text-gold-300", className)}>
+    <span
+      className={cn(
+        "grid size-11 shrink-0 place-items-center rounded-2xl border",
+        tone === "dark" ? "border-gold-400/30 bg-gold-400/10 text-gold-300" : "border-gold-300 bg-gold-100 text-gold-700",
+        className,
+      )}
+    >
       <I className="size-5" strokeWidth={1.8} />
     </span>
   );
@@ -82,7 +113,7 @@ function IconBadge({ icon: I, className }: { icon: Icon; className?: string }) {
 
 function Header() {
   return (
-    <header className="sticky top-0 z-40 border-b border-white/5 bg-navy-950/60 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-gold-400/15 bg-navy-950/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" aria-label={`${brand.product} home`}>
           <Logo />
@@ -151,9 +182,9 @@ function ProductPreview() {
           </div>
           <div className="mt-3 flex h-24 items-end gap-2">
             {bars.map((h, i) => (
-              <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
+              <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
                 <div
-                  className={cn("w-full rounded-t-md", i === bars.length - 1 ? "bg-gold-400" : "bg-white/20")}
+                  className={cn("w-full rounded-t-md", i === bars.length - 1 ? "bg-gold-400" : "bg-white/25")}
                   style={{ height: `${h}%` }}
                 />
                 <span className="text-[10px] text-white/40">{days[i]}</span>
@@ -179,7 +210,7 @@ function ProductPreview() {
         </div>
       </div>
 
-      <div className="glass-strong absolute -bottom-6 -left-4 hidden max-w-[15rem] rounded-2xl p-3 sm:block lg:-left-10">
+      <div className="glass-strong absolute left-6 top-full -mt-3 hidden max-w-[17rem] rounded-2xl border-gold-400/30 p-3 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)] sm:block lg:-left-8">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-gold-300">
           <Sparkles className="size-3.5" /> Ora
         </p>
@@ -228,13 +259,13 @@ function Hero() {
 
 function Facts() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-      <dl className="glass grid grid-cols-2 gap-px overflow-hidden rounded-[1.75rem] lg:grid-cols-4">
+    <div className="bg-[linear-gradient(100deg,var(--color-gold-300),var(--color-gold-400)_45%,var(--color-gold-500))] text-navy-900">
+      <dl className="mx-auto grid w-full max-w-6xl grid-cols-2 divide-navy-900/15 px-4 sm:px-6 lg:grid-cols-4 lg:divide-x">
         {facts.map((f) => (
-          <div key={f.label} className="p-6 text-center">
+          <div key={f.label} className="px-4 py-8 text-center">
             <dt className="sr-only">{f.label}</dt>
-            <dd className="font-display text-3xl font-bold text-gradient-gold sm:text-4xl">{f.value}</dd>
-            <dd className="mt-1 text-sm text-white/60">{f.label}</dd>
+            <dd className="font-display text-3xl font-bold text-navy-800 sm:text-4xl">{f.value}</dd>
+            <dd className="mt-1 text-sm font-medium text-navy-900/75">{f.label}</dd>
           </div>
         ))}
       </dl>
@@ -246,17 +277,18 @@ function Modules() {
   return (
     <Section
       id="modules"
+      tone="light"
       eyebrow="One platform"
-      title={<>Six modules. <span className="text-gradient-gold">One system.</span></>}
+      title={<>Six modules. <Accent tone="light">One system.</Accent></>}
       text="Every module shares the same people, branches and roles, so nothing is entered twice and every report is complete."
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {moduleCards.map(({ key, icon, text }) => (
-          <article key={key} className="glass group rounded-[1.5rem] p-6 transition hover:-translate-y-1 hover:border-gold-400/30">
-            <IconBadge icon={icon} />
-            <h3 className="mt-5 text-lg font-semibold">{modules[key].name}</h3>
-            <p className="text-xs font-medium uppercase tracking-wider text-gold-300/80">{modules[key].label}</p>
-            <p className="mt-3 text-sm leading-relaxed text-white/65">{text}</p>
+          <article key={key} className={cn(lightCard, "group p-6 transition hover:-translate-y-1 hover:border-gold-400")}>
+            <IconBadge icon={icon} tone="light" className="transition group-hover:bg-gold-400 group-hover:text-navy-900" />
+            <h3 className="mt-5 text-lg font-semibold text-navy-800">{modules[key].name}</h3>
+            <p className="text-xs font-semibold uppercase tracking-wider text-gold-700">{modules[key].label}</p>
+            <p className="mt-3 text-sm leading-relaxed text-navy-900/65">{text}</p>
           </article>
         ))}
       </div>
@@ -275,7 +307,7 @@ function Attendance() {
     <Section
       id="attendance"
       eyebrow="Biometric attendance"
-      title={<>Every attendance machine, <span className="text-gradient-gold">one live roster.</span></>}
+      title={<>Every attendance machine, <Accent>one live roster.</Accent></>}
       text="Fingerprint, card and face machines feed the same attendance as web and mobile clock-ins, with lateness checked against each employee's shift."
     >
       <div className="grid gap-4 lg:grid-cols-3">
@@ -313,20 +345,21 @@ function Ora() {
   return (
     <Section
       id="ora"
+      tone="cream"
       eyebrow={`Meet ${brand.assistant}`}
-      title={<>An AI copilot that <span className="text-gradient-gold">knows your operations.</span></>}
+      title={<>An AI copilot that <Accent tone="cream">knows your operations.</Accent></>}
     >
       <div className="grid items-center gap-10 lg:grid-cols-2">
         <ul className="space-y-4">
           {points.map((p) => (
-            <li key={p} className="glass flex gap-4 rounded-[1.25rem] p-5">
-              <Sparkles className="mt-0.5 size-5 shrink-0 text-gold-300" />
-              <span className="text-white/80">{p}</span>
+            <li key={p} className={cn(lightCard, "flex gap-4 rounded-[1.25rem] p-5")}>
+              <Sparkles className="mt-0.5 size-5 shrink-0 text-gold-600" />
+              <span className="text-navy-900/80">{p}</span>
             </li>
           ))}
         </ul>
 
-        <div className="glass rounded-[1.75rem] p-5" aria-hidden>
+        <div className="rounded-[1.75rem] bg-navy-800 p-5 text-white shadow-[0_30px_60px_-30px_rgba(40,36,95,0.7)]" aria-hidden>
           <div className="flex items-center gap-3 border-b border-white/10 pb-4">
             <span className="grid size-9 place-items-center rounded-full bg-gold-400 text-navy-900">
               <Sparkles className="size-4" />
@@ -360,17 +393,18 @@ function Security() {
   return (
     <Section
       id="security"
+      tone="light"
       eyebrow="Built by a security company"
-      title={<>Security is <span className="text-gradient-gold">the foundation.</span></>}
+      title={<>Security is <Accent tone="light">the foundation.</Accent></>}
       text={`${brand.product} is built by ${brand.company}, with protection against data leaks and attacks in every layer.`}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         {items.map((it) => (
-          <article key={it.title} className="glass flex gap-4 rounded-[1.5rem] p-6">
-            <IconBadge icon={it.icon} />
+          <article key={it.title} className={cn(lightCard, "flex gap-4 border-l-4 border-l-gold-400 p-6")}>
+            <IconBadge icon={it.icon} tone="light" />
             <div>
-              <h3 className="font-semibold">{it.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-white/65">{it.text}</p>
+              <h3 className="font-semibold text-navy-800">{it.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-navy-900/65">{it.text}</p>
             </div>
           </article>
         ))}
@@ -391,7 +425,7 @@ function Steps() {
       <ol className="grid gap-4 md:grid-cols-3">
         {steps.map((s, i) => (
           <li key={s.title} className="glass relative rounded-[1.5rem] p-6">
-            <span className="absolute right-5 top-4 font-display text-5xl font-bold text-white/[0.06]">{i + 1}</span>
+            <span className="absolute right-5 top-4 font-display text-5xl font-bold text-gold-400/25">{i + 1}</span>
             <IconBadge icon={s.icon} />
             <h3 className="mt-5 font-semibold">{s.title}</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-white/65">{s.text}</p>
@@ -404,18 +438,16 @@ function Steps() {
 
 function FinalCta() {
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-      <div className="glass relative overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12">
-        <div className="absolute -top-24 left-1/2 -z-10 h-56 w-[36rem] -translate-x-1/2 rounded-full bg-gold-400/20 blur-3xl" />
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Ready to run every branch <span className="text-gradient-gold">from one place?</span>
-        </h2>
-        <p className="mx-auto mt-4 max-w-xl text-white/65">{brand.tagline}</p>
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link href={AUTH_HREF} className={goldCta}>
+    <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+      <div className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,var(--color-gold-300),var(--color-gold-400)_50%,var(--color-gold-500))] px-6 py-14 text-center text-navy-900 shadow-[0_30px_80px_-30px_rgba(251,174,68,0.7)] sm:px-12">
+        <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-white/25 blur-2xl" />
+        <h2 className="relative text-3xl font-bold tracking-tight text-navy-800 sm:text-4xl">Ready to run every branch from one place?</h2>
+        <p className="relative mx-auto mt-4 max-w-xl font-medium text-navy-900/75">{brand.tagline}</p>
+        <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          <Link href={AUTH_HREF} className="inline-flex items-center justify-center gap-2 rounded-full bg-navy-800 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(40,36,95,0.8)] transition hover:bg-navy-700 active:scale-[0.97]">
             Get Started <ArrowRight className="size-4" />
           </Link>
-          <a href={`mailto:${brand.contact.email}`} className={glassCta}>
+          <a href={`mailto:${brand.contact.email}`} className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-navy-800 transition hover:bg-gold-50 active:scale-[0.97]">
             Talk to us
           </a>
         </div>
@@ -426,7 +458,7 @@ function FinalCta() {
 
 function Footer() {
   return (
-    <footer className="border-t border-white/5">
+    <footer className="border-t-2 border-gold-400/60 bg-navy-950/70">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-white/55 sm:px-6 md:flex-row md:items-center md:justify-between">
         <Logo />
         <div className="flex flex-col gap-1 md:text-right">
@@ -446,7 +478,7 @@ function Footer() {
 /** Public marketing page at "/". "Get Started" leads to the sign-in screen. */
 export function LandingPage() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col overflow-x-clip">
       <Header />
       <main className="flex-1">
         <Hero />
