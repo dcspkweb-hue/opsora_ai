@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
+import { formatShiftTime } from "@/modules/notifications/core";
+import { notifySafe, userIdsForEmployees } from "@/modules/notifications/service";
 import { ApiError } from "@/server/http";
 import type {
   RosterEmployee,
@@ -448,7 +450,7 @@ export async function listShifts(
   });
 }
 
-export async function createShift(
+async function createShiftBase(
   companyId: string,
   userId: string,
   role: Role,
@@ -553,7 +555,7 @@ export const assignShiftInput = z.object({
   employeeId: z.string().min(1),
 });
 
-export async function assignShift(
+async function assignShiftBase(
   companyId: string,
   userId: string,
   role: Role,
@@ -857,3 +859,48 @@ export async function clockOutEmployee(
   });
 }
 
+/* ---------------------------------------------------------------- notifications */
+
+type NotifiableShift = {
+  id: string;
+  startsAt: Date;
+  endsAt: Date;
+  employee: { id: string } | null;
+  location: { name: string };
+} | null;
+
+async function notifyShiftAssigned(companyId: string, actorUserId: string, shift: NotifiableShift) {
+  if (!shift?.employee) return;
+  const employeeId = shift.employee.id;
+  await notifySafe(async () => {
+    const [userIds, company] = await Promise.all([
+      userIdsForEmployees(companyId, [employeeId]),
+      db.company.findUnique({ where: { id: companyId }, select: { timezone: true } }),
+    ]);
+    return {
+      companyId,
+      userIds,
+      actorUserId,
+      type: "shift.assigned",
+      title: "You have a new shift",
+      body: `${shift.location.name}: ${formatShiftTime(shift.startsAt, shift.endsAt, company?.timezone ?? "UTC")}`,
+      link: "/shifts",
+      entity: "Shift",
+      entityId: shift.id,
+    };
+  });
+}
+
+/** Create a shift; if it is assigned straight away, tell the employee. */
+export async function createShift(...args: Parameters<typeof createShiftBase>) {
+  const shift = await createShiftBase(...args);
+  await notifyShiftAssigned(args[0], args[1], shift);
+  return shift;
+}
+
+/** Assign an open shift, then tell the employee. */
+export async function assignShift(...args: Parameters<typeof assignShiftBase>) {
+  const shift = await assignShiftBase(...args);
+  await notifyShiftAssigned(args[0], args[1], shift);
+  return shift;
+}

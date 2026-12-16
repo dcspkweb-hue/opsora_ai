@@ -1,6 +1,7 @@
 
 import "server-only";
 import { db } from "@/server/db";
+import { announcementAudience, notifySafe } from "@/modules/notifications/service";
 import type { Session } from "@/server/auth/session";
 import { z } from "zod";
 import { ApiError } from "@/server/http";
@@ -106,7 +107,7 @@ export const createPostInput = z.object({
   mustAck: z.boolean().default(false),
 });
 
-export async function createPost(
+async function createPostBase(
   session: Session,
   input: z.infer<typeof createPostInput>,
 ) {
@@ -367,7 +368,7 @@ export const createCommentInput = z.object({
   body: z.string().trim().min(1).max(2000),
 });
 
-export async function createPostComment(
+async function createPostCommentBase(
   session: Session,
   postId: string,
   input: z.infer<typeof createCommentInput>,
@@ -490,4 +491,49 @@ export async function getPostAnalytics(
       : null,
     commentCount,
   };
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+/** Publish an announcement, then notify everyone who can see it. */
+export async function createPost(...args: Parameters<typeof createPostBase>) {
+  const post = await createPostBase(...args);
+  const [session] = args;
+  await notifySafe(async () => ({
+    companyId: session.companyId,
+    userIds: await announcementAudience(session.companyId, post.locationId),
+    actorUserId: session.userId,
+    type: "post.created",
+    title: post.mustAck ? "New announcement: please acknowledge" : "New announcement",
+    body: post.title,
+    link: "/connect",
+    entity: "Post",
+    entityId: post.id,
+  }));
+  return post;
+}
+
+/** Comment on an announcement, then tell its author. */
+export async function createPostComment(...args: Parameters<typeof createPostCommentBase>) {
+  const comment = await createPostCommentBase(...args);
+  const [session, postId] = args;
+  await notifySafe(async () => {
+    const post = await db.post.findFirst({
+      where: { id: postId, companyId: session.companyId },
+      select: { title: true, author: { select: { userId: true } } },
+    });
+    if (!post?.author) return null;
+    return {
+      companyId: session.companyId,
+      userIds: [post.author.userId],
+      actorUserId: session.userId,
+      type: "post.commented",
+      title: `${session.name} commented on your announcement`,
+      body: post.title,
+      link: "/connect",
+      entity: "Post",
+      entityId: postId,
+    };
+  });
+  return comment;
 }

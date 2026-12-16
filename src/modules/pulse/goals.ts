@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
+import { notifySafe, userIdsForEmployees } from "@/modules/notifications/service";
 import { ApiError } from "@/server/http";
 import type { Session } from "@/server/auth/session";
 
@@ -56,7 +57,7 @@ export const createGoalInput = z.object({
     dueDate: z.coerce.date().nullable().optional(),
 });
 
-export async function createGoal(
+async function createGoalBase(
     session: Session,
     input: z.infer<typeof createGoalInput>,
 ) {
@@ -269,4 +270,24 @@ export async function listGoalRecipients(session: Session) {
         },
         orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
     });
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+/** Create a goal; when someone else sets it for you, you are told. */
+export async function createGoal(...args: Parameters<typeof createGoalBase>) {
+    const goal = await createGoalBase(...args);
+    const [session] = args;
+    await notifySafe(async () => ({
+        companyId: session.companyId,
+        userIds: await userIdsForEmployees(session.companyId, [goal.employee.id]),
+        actorUserId: session.userId,
+        type: "goal.assigned",
+        title: "A new goal was set for you",
+        body: goal.title,
+        link: "/pulse",
+        entity: "Goal",
+        entityId: goal.id,
+    }));
+    return goal;
 }

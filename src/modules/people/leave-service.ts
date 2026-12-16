@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
+import { formatDateRange } from "@/modules/notifications/core";
+import { notifySafe } from "@/modules/notifications/service";
 import { ApiError } from "@/server/http";
 
 type PeopleRole = "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE";
@@ -99,7 +101,7 @@ export async function listLeaveRequests(
  * Approve or reject a pending request within the actor's company
  * and branch permissions. The status change and audit record are atomic.
  */
-export async function decideLeaveRequest(
+async function applyLeaveDecision(
     companyId: string,
     userId: string,
     role: PeopleRole,
@@ -213,4 +215,34 @@ export async function decideLeaveRequest(
 
         return updatedRequest;
     });
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+/** Decide a leave request, then tell the employee the outcome. */
+export async function decideLeaveRequest(...args: Parameters<typeof applyLeaveDecision>) {
+    const result = await applyLeaveDecision(...args);
+    const [companyId, actorUserId, , leaveRequestId, status] = args;
+
+    await notifySafe(async () => {
+        const leave = await db.leaveRequest.findFirst({
+            where: { id: leaveRequestId, companyId },
+            select: { type: true, startDate: true, endDate: true, employee: { select: { userId: true } } },
+        });
+        if (!leave) return null;
+        const approved = status === "APPROVED";
+        return {
+            companyId,
+            userIds: [leave.employee.userId],
+            actorUserId,
+            type: approved ? "leave.approved" : "leave.rejected",
+            title: approved ? "Your leave request was approved" : "Your leave request was declined",
+            body: `${leave.type} leave, ${formatDateRange(leave.startDate, leave.endDate)}`,
+            link: "/people",
+            entity: "LeaveRequest",
+            entityId: leaveRequestId,
+        };
+    });
+
+    return result;
 }

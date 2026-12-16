@@ -76,6 +76,7 @@ model Company {
   departments       Department[]
   users             User[]
   memberships       OrganizationMember[]
+  notifications     Notification[]
   invitations       Invitation[]
   employees         Employee[]
   shifts            Shift[]
@@ -158,6 +159,7 @@ model User {
   createdCourses          Course[]             @relation("CourseCreator")
   uploadedCourseMaterials CourseMaterial[]     @relation("CourseMaterialUploader")
   courseEnrollments       CourseEnrollment[]
+  notifications           Notification[]
 
   createdAt DateTime @default(now())
 
@@ -839,4 +841,28 @@ model Lead {
 
   @@index([createdAt])
   @@index([email])
+}
+
+// In-app notifications (the bell). One row per recipient, always scoped to
+// (userId, companyId) so a user never sees alerts from another workspace.
+model Notification {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type     String // e.g. leave.approved, shift.assigned, post.created
+  title    String
+  body     String?
+  link     String? // internal path only, e.g. /shifts
+  entity   String?
+  entityId String?
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, companyId, createdAt])
+  @@index([userId, companyId, readAt])
+  @@index([createdAt])
 }

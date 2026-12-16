@@ -2,6 +2,7 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
+import { notifySafe, userIdsForEmployees } from "@/modules/notifications/service";
 import { ApiError } from "@/server/http";
 import type { Session } from "@/server/auth/session";
 
@@ -325,7 +326,7 @@ export type CreateReviewInput = z.infer<typeof createReviewInput>;
  * Create feedback with role, company and branch validation.
  * Reviewer identity remains stored for authorized management access.
  */
-export async function createReview(
+async function createReviewBase(
   session: Session,
   input: CreateReviewInput,
 ) {
@@ -450,5 +451,31 @@ export async function createReview(
     return created;
   });
 
+  return review;
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+const reviewTitles: Record<string, string> = {
+  RECOGNITION: "You received recognition",
+  MANAGER: "Your manager added a review",
+  PEER: "You received new feedback",
+};
+
+/** Submit feedback, then tell the person it is about (without naming peer reviewers). */
+export async function createReview(...args: Parameters<typeof createReviewBase>) {
+  const review = await createReviewBase(...args);
+  const [session] = args;
+  await notifySafe(async () => ({
+    companyId: session.companyId,
+    userIds: await userIdsForEmployees(session.companyId, [review.revieweeId]),
+    actorUserId: session.userId,
+    type: `review.${review.type.toLowerCase()}`,
+    title: reviewTitles[review.type] ?? "You received new feedback",
+    body: "Open Pulse to read it.",
+    link: "/pulse",
+    entity: "Review",
+    entityId: review.id,
+  }));
   return review;
 }

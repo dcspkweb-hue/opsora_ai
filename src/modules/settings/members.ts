@@ -3,6 +3,8 @@ import "server-only";
 
 import { z } from "zod";
 import { db } from "@/server/db";
+import { roleLabel } from "@/modules/notifications/core";
+import { notifySafe } from "@/modules/notifications/service";
 import { ApiError } from "@/server/http";
 
 export const updateMemberRoleInput = z.object({
@@ -38,7 +40,7 @@ export async function listCompanyMembers(companyId: string) {
     });
 }
 
-export async function updateCompanyMemberRole(
+async function updateCompanyMemberRoleBase(
     companyId: string,
     actorUserId: string,
     membershipId: string,
@@ -203,7 +205,7 @@ export async function getManagerBranchAssignments(
     };
 }
 
-export async function replaceManagerBranchAssignments(
+async function replaceManagerBranchAssignmentsBase(
     companyId: string,
     actorUserId: string,
     membershipId: string,
@@ -283,4 +285,54 @@ export async function replaceManagerBranchAssignments(
             locationIds: afterIds,
         };
     });
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+/** Change a member's role, then tell them. */
+export async function updateCompanyMemberRole(...args: Parameters<typeof updateCompanyMemberRoleBase>) {
+    const updated = await updateCompanyMemberRoleBase(...args);
+    const [companyId, actorUserId, membershipId] = args;
+    await notifySafe(async () => ({
+        companyId,
+        userIds: [updated.user.id],
+        actorUserId,
+        type: "member.role_changed",
+        title: `Your role is now ${roleLabel(updated.role)}`,
+        body: "Your access in this workspace has changed.",
+        link: "/dashboard",
+        entity: "OrganizationMember",
+        entityId: membershipId,
+    }));
+    return updated;
+}
+
+/** Replace a manager's branches; tell them only when something actually changed. */
+export async function replaceManagerBranchAssignments(...args: Parameters<typeof replaceManagerBranchAssignmentsBase>) {
+    const [companyId, actorUserId, membershipId] = args;
+    const member = await db.organizationMember.findFirst({ where: { id: membershipId, companyId }, select: { userId: true } });
+    const before = member
+        ? (await db.managerScope.findMany({ where: { userId: member.userId, location: { companyId } }, select: { locationId: true } }))
+              .map((s) => s.locationId)
+              .sort()
+        : [];
+
+    const result = await replaceManagerBranchAssignmentsBase(...args);
+    const changed = before.length !== result.locationIds.length || before.some((id, i) => id !== result.locationIds[i]);
+
+    if (changed) {
+        const n = result.locationIds.length;
+        await notifySafe(async () => ({
+            companyId,
+            userIds: [result.userId],
+            actorUserId,
+            type: "member.branches_changed",
+            title: "Your branch access was updated",
+            body: n === 0 ? "You are not assigned to any branch right now." : `You now manage ${n} ${n === 1 ? "branch" : "branches"}.`,
+            link: "/dashboard",
+            entity: "OrganizationMember",
+            entityId: membershipId,
+        }));
+    }
+    return result;
 }

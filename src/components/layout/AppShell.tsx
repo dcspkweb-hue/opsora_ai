@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode, Suspense } from "react";
-import { Bell, Compass, Menu, Sparkles } from "lucide-react";
+import { Compass, Menu, Sparkles } from "lucide-react";
 import { brand } from "@/config/brand";
 import { OraPanel } from "@/components/ai/OraPanel";
 import { AppTour } from "@/components/tour/AppTour";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/primitives";
 import { ToastProvider } from "@/components/ui/kit";
 import { Sidebar } from "./Sidebar";
 import { CommandSearch } from "./CommandSearch";
+import { NotificationBell } from "./NotificationBell";
 
 /** Glass app frame: sidebar · top bar (search, alerts, user) · page · Ora drawer. */
 export function AppShell({ children, user }: { children: ReactNode; user: ReactNode }) {
@@ -38,10 +39,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
               <Button variant="gold" onClick={() => setOra(true)} className="h-11 px-5">
                 <Sparkles size={16} /> <span className="hidden sm:inline">Ask {brand.assistant}</span>
               </Button>
-              <button className="glass-strong relative grid size-11 place-items-center rounded-full" aria-label="Notifications">
-                <Bell size={17} />
-                <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-gold-400 ring-2 ring-navy-900" />
-              </button>
+              <NotificationBell />
               {user}
             </div>
           </header>
