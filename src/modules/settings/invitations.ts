@@ -4,6 +4,7 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
+import { Prisma } from "@/generated/prisma/client";
 import { sendOrganizationInvitationEmail } from "@/server/auth/email";
 import {
     generateSecureToken,
@@ -30,6 +31,95 @@ function getInvitationExpiry() {
         Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
     );
 }
+
+
+async function provisionInvitationEmployee(
+    tx: Prisma.TransactionClient,
+    input: {
+        companyId: string;
+        userId: string;
+        email: string;
+        name: string;
+    },
+) {
+    const linkedEmployee = await tx.employee.findUnique({
+        where: {
+            userId_companyId: {
+                userId: input.userId,
+                companyId: input.companyId,
+            },
+        },
+        select: { id: true },
+    });
+
+    if (linkedEmployee) {
+        return linkedEmployee;
+    }
+
+    const matchingEmployees = await tx.employee.findMany({
+        where: {
+            companyId: input.companyId,
+            email: { equals: input.email, mode: "insensitive" },
+        },
+        select: {
+            id: true,
+            userId: true,
+        },
+    });
+
+    if (matchingEmployees.length > 1) {
+        throw new ApiError(
+            409,
+            "Multiple employee records match this invitation email. Ask an administrator to resolve the duplicate records before accepting the invitation.",
+        );
+    }
+
+    const matchingEmployee = matchingEmployees[0];
+
+    if (matchingEmployee) {
+        if (matchingEmployee.userId) {
+            throw new ApiError(
+                409,
+                "An employee record with this email is already linked to another account. Ask an administrator to review it.",
+            );
+        }
+
+        const linked = await tx.employee.updateMany({
+            where: {
+                id: matchingEmployee.id,
+                companyId: input.companyId,
+                userId: null,
+            },
+            data: { userId: input.userId },
+        });
+
+        if (linked.count !== 1) {
+            throw new ApiError(
+                409,
+                "This employee record was changed by another operation. Please try accepting the invitation again.",
+            );
+        }
+
+        return { id: matchingEmployee.id };
+    }
+
+    const nameParts = input.name.trim().split(/\s+/);
+    const firstName = nameParts.shift() || input.email.split("@")[0];
+    const lastName = nameParts.join(" ") || "Not provided";
+
+    return tx.employee.create({
+        data: {
+            companyId: input.companyId,
+            userId: input.userId,
+            email: input.email,
+            firstName,
+            lastName,
+            status: "ACTIVE",
+        },
+        select: { id: true },
+    });
+}
+
 
 export async function listInvitations(companyId: string) {
     return db.invitation.findMany({
@@ -509,6 +599,13 @@ export async function acceptNewInvitation(
                 },
             });
 
+            await provisionInvitationEmployee(tx, {
+                companyId: invitation.companyId,
+                userId: user.id,
+                email: user.email,
+                name: input.name,
+            });
+
             const accepted = await tx.invitation.updateMany({
                 where: {
                     id: invitation.id,
@@ -570,7 +667,8 @@ export async function acceptNewInvitation(
 
 /**
  * Accept an invitation for an already authenticated user.
- * Never changes the user's legacy companyId or employee record.
+ * Never changes the user's legacy companyId.
+ * Provisions or links an employee record in the invited company.
  */
 export async function acceptInvitationForExistingUser(
     token: string,
@@ -586,6 +684,7 @@ export async function acceptInvitationForExistingUser(
                 where: { id: userId },
                 select: {
                     id: true,
+                    name: true,
                     email: true,
                     isActive: true,
                     emailVerifiedAt: true,
@@ -658,6 +757,13 @@ export async function acceptInvitationForExistingUser(
                 role: invitation.role,
                 isActive: true,
             },
+        });
+
+        await provisionInvitationEmployee(tx, {
+            companyId: invitation.companyId,
+            userId: user.id,
+            email: user.email,
+            name: user.name?.trim() || user.email.split("@")[0],
         });
 
         const accepted = await tx.invitation.updateMany({
