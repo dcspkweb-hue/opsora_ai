@@ -60,6 +60,29 @@ enum JobDescriptionStatus {
   ARCHIVED
 }
 
+enum BiometricConnectionType {
+  ADMS
+  CLOUD
+  LOCAL_AGENT
+}
+
+enum BiometricDeviceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BiometricAgentStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum BiometricPunchStatus {
+  PENDING
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
 // ---------- Platform ----------
 
 model Company {
@@ -91,28 +114,33 @@ model Company {
   aiLogs            AiLog[]
   auditLogs         AuditLog[]
   documents         EmployeeDocument[]
-  jobDescriptions JobDescription[]
+  jobDescriptions   JobDescription[]
   balances          LeaveBalance[]
   cycles            ReviewCycle[]
   suggestions       Suggestion[]
   rules             AutomationRule[]
   agentActions      AgentAction[]
+  biometricDevices  BiometricDevice[]
+  biometricAgents   BiometricAgent[]
+  biometricMappings BiometricEmployeeMapping[]
+  biometricPunches  BiometricPunch[]
 }
 
 model Location {
-  id        String         @id @default(cuid())
-  companyId String
-  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String
-  city      String?
-  address   String?
-  latitude  Float?
-  longitude Float?
-  radiusM   Int            @default(150) // geofence radius for GPS clock-in
-  employees Employee[]
-  shifts    Shift[]
-  managers  ManagerScope[]
-  createdAt DateTime       @default(now())
+  id               String            @id @default(cuid())
+  companyId        String
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name             String
+  city             String?
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  radiusM          Int               @default(150) // geofence radius for GPS clock-in
+  employees        Employee[]
+  shifts           Shift[]
+  managers         ManagerScope[]
+  createdAt        DateTime          @default(now())
+  biometricDevices BiometricDevice[]
 
   @@index([companyId])
 }
@@ -263,62 +291,63 @@ model AuditLog {
 // ---------- HR ----------
 
 model Employee {
-  id            String             @id @default(cuid())
-  companyId     String
-  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  userId        String?
-  user          User?              @relation(fields: [userId], references: [id])
-  firstName     String
-  lastName      String
-  email         String?
-  phone         String?
-  jobTitle      String?
-  locationId    String?
-  location      Location?          @relation(fields: [locationId], references: [id])
-  departmentId  String?
-  department    Department?        @relation(fields: [departmentId], references: [id])
-  managerId     String?
-  manager       Employee?          @relation("Reports", fields: [managerId], references: [id])
-  reports       Employee[]         @relation("Reports")
-  hireDate      DateTime           @default(now())
-  monthlySalary Int? // in Company.currency; OWNER/ADMIN only
-  status        EmploymentStatus   @default(ACTIVE)
-  shifts        Shift[]
-  attendance    Attendance[]
-  leaves        LeaveRequest[]
-  enrollments   Enrollment[]
-  reviewsGiven  Review[]           @relation("Reviewer")
-  reviewsGot    Review[]           @relation("Reviewee")
-  goals         Goal[]
-  documents     EmployeeDocument[]
-  jobDescription JobDescription?
-  balances      LeaveBalance[]
-  postReads     PostRead[]
-  comments      Comment[]
-  posts         Post[]
-  createdAt     DateTime           @default(now())
+  id                String                     @id @default(cuid())
+  companyId         String
+  company           Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?                      @relation(fields: [userId], references: [id])
+  firstName         String
+  lastName          String
+  email             String?
+  phone             String?
+  jobTitle          String?
+  locationId        String?
+  location          Location?                  @relation(fields: [locationId], references: [id])
+  departmentId      String?
+  department        Department?                @relation(fields: [departmentId], references: [id])
+  managerId         String?
+  manager           Employee?                  @relation("Reports", fields: [managerId], references: [id])
+  reports           Employee[]                 @relation("Reports")
+  hireDate          DateTime                   @default(now())
+  monthlySalary     Int? // in Company.currency; OWNER/ADMIN only
+  status            EmploymentStatus           @default(ACTIVE)
+  shifts            Shift[]
+  attendance        Attendance[]
+  leaves            LeaveRequest[]
+  enrollments       Enrollment[]
+  reviewsGiven      Review[]                   @relation("Reviewer")
+  reviewsGot        Review[]                   @relation("Reviewee")
+  goals             Goal[]
+  documents         EmployeeDocument[]
+  jobDescription    JobDescription?
+  balances          LeaveBalance[]
+  postReads         PostRead[]
+  comments          Comment[]
+  posts             Post[]
+  createdAt         DateTime                   @default(now())
+  biometricMappings BiometricEmployeeMapping[]
 
   @@unique([userId, companyId])
   @@index([companyId])
 }
 
 model JobDescription {
-  id                       String                @id @default(cuid())
-  companyId                String
-  company                  Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  employeeId               String                @unique
-  employee                 Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  title                    String
-  summary                  String?
-  responsibilities         String?
-  qualifications           String?
-  requiredSkills            String?
-  experienceRequirements   String?
-  performanceExpectations  String?
-  status                   JobDescriptionStatus  @default(DRAFT)
-  publishedAt              DateTime?
-  createdAt                DateTime              @default(now())
-  updatedAt                DateTime              @updatedAt
+  id                      String               @id @default(cuid())
+  companyId               String
+  company                 Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId              String               @unique
+  employee                Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  title                   String
+  summary                 String?
+  responsibilities        String?
+  qualifications          String?
+  requiredSkills          String?
+  experienceRequirements  String?
+  performanceExpectations String?
+  status                  JobDescriptionStatus @default(DRAFT)
+  publishedAt             DateTime?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
   @@index([companyId])
   @@index([companyId, status])
@@ -391,22 +420,134 @@ model Shift {
 }
 
 model Attendance {
-  id          String    @id @default(cuid())
-  companyId   String
-  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  employeeId  String
-  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  shiftId     String?
-  shift       Shift?    @relation(fields: [shiftId], references: [id], onDelete: SetNull)
-  clockIn     DateTime
-  clockOut    DateTime?
-  inLat       Float?
-  inLng       Float?
-  minutesLate Int       @default(0)
-  source      String    @default("web") // web | mobile | biometric | kiosk
-  createdAt   DateTime  @default(now())
+  id               String           @id @default(cuid())
+  companyId        String
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shiftId          String?
+  shift            Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  clockIn          DateTime
+  clockOut         DateTime?
+  inLat            Float?
+  inLng            Float?
+  minutesLate      Int              @default(0)
+  source           String           @default("web") // web | mobile | biometric | kiosk
+  createdAt        DateTime         @default(now())
+  biometricPunches BiometricPunch[]
 
   @@index([companyId, clockIn])
+}
+
+model BiometricDevice {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  agentId String?
+  agent   BiometricAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  name             String
+  vendor           String                  @default("ZKTECO")
+  deviceModel      String?
+  serialNumber     String?
+  externalDeviceId String?
+  connectionType   BiometricConnectionType
+  status           BiometricDeviceStatus   @default(INACTIVE)
+
+  ipAddress String?
+  port      Int?
+
+  lastSeenAt DateTime?
+  config     Json?
+
+  mappings BiometricEmployeeMapping[]
+  punches  BiometricPunch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, serialNumber])
+  @@index([companyId, status])
+  @@index([locationId])
+  @@index([agentId])
+}
+
+model BiometricAgent {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  name      String
+  tokenHash String               @unique
+  version   String?
+  status    BiometricAgentStatus @default(ACTIVE)
+
+  lastSeenAt DateTime?
+
+  devices BiometricDevice[]
+  punches BiometricPunch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, status])
+}
+
+model BiometricEmployeeMapping {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  deviceId String
+  device   BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  pin       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([deviceId, pin])
+  @@index([companyId, employeeId])
+}
+
+model BiometricPunch {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  deviceId String
+  device   BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  agentId String?
+  agent   BiometricAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  attendanceId String?
+  attendance   Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+
+  // Stable identifier supplied or derived by the integration.
+  eventKey String
+  pin      String
+
+  occurredAt DateTime
+  receivedAt DateTime @default(now())
+
+  punchType String?
+  status    BiometricPunchStatus @default(PENDING)
+
+  rawPayload   Json?
+  errorMessage String?
+  processedAt  DateTime?
+
+  @@unique([deviceId, eventKey])
+  @@index([companyId, occurredAt])
+  @@index([deviceId, status])
+  @@index([companyId, status])
 }
 
 // ---------- eLearning ----------
@@ -564,13 +705,13 @@ model Post {
 }
 
 model PostRead {
-  id              String    @id @default(cuid())
-  postId          String
-  post            Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
-  employeeId      String
-  employee        Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  readAt          DateTime  @default(now())
-  acknowledgedAt  DateTime?
+  id             String    @id @default(cuid())
+  postId         String
+  post           Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  readAt         DateTime  @default(now())
+  acknowledgedAt DateTime?
 
   @@unique([postId, employeeId])
 }
@@ -622,16 +763,16 @@ model Goal {
 }
 
 model ReviewCycle {
-  id          String   @id @default(cuid())
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name        String
-  startsAt    DateTime
-  endsAt      DateTime
-  closedAt    DateTime?
-  isArchived  Boolean  @default(false)
-  archivedAt  DateTime?
-  reviews     Review[]
+  id         String    @id @default(cuid())
+  companyId  String
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name       String
+  startsAt   DateTime
+  endsAt     DateTime
+  closedAt   DateTime?
+  isArchived Boolean   @default(false)
+  archivedAt DateTime?
+  reviews    Review[]
 
   @@index([companyId])
 }
