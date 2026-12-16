@@ -814,3 +814,29 @@ model AttendanceRawLog {
   @@index([companyId, punchedAt])
   @@index([deviceId, pin, result])
 }
+
+// ---------- Sales ----------
+
+// Prospects from the public landing page form. Platform-level, NOT tenant data:
+// no companyId, and never exposed through any tenant API. The sales team gets an
+// email per lead; view them in Prisma Studio until a platform-admin screen exists.
+model Lead {
+  id          String    @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  companyName String
+  industry    String?
+  city        String?
+  locations   Int // branches to set up (pricing is per location)
+  employees   Int // people to manage (pricing is per user)
+  message     String?
+  source      String    @default("landing")
+  status      String    @default("NEW") // NEW | CONTACTED | ONBOARDED | CLOSED
+  ipHash      String? // salted SHA-256, never the raw IP
+  contactedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([email])
+}

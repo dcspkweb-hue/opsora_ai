@@ -5,8 +5,10 @@ import "@fontsource/poppins/700.css";
 import "./globals.css";
 import { brand } from "@/config/brand";
 import { BrandBackground } from "@/components/brand/BrandBackground";
+import { siteUrl } from "@/config/seo";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: { default: `${brand.product} · by DCS`, template: `%s · ${brand.product}` },
   description: `${brand.tagline} ${brand.heroLine}`,
   applicationName: brand.product,

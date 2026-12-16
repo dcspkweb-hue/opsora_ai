@@ -1,8 +1,13 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  ChevronDown,
   BarChart3,
   BellRing,
+  BadgeCheck,
+  Mail,
+  MapPin,
+  Phone,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -22,7 +27,10 @@ import {
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { brand, modules } from "@/config/brand";
+import { landingFaq } from "@/config/landing-faq";
 import { Logo } from "@/components/brand/Logo";
+import { ContactForm } from "./ContactForm";
+import { HeroShowcase } from "./HeroShowcase";
 import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -35,10 +43,11 @@ const glassCta =
   "glass-strong inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/15 active:scale-[0.97]";
 
 const nav = [
-  { href: "#modules", label: "Modules" },
-  { href: "#attendance", label: "Attendance" },
-  { href: "#ora", label: "Ora AI" },
-  { href: "#security", label: "Security" },
+  { href: "/#modules", label: "Modules" },
+  { href: "/#attendance", label: "Attendance" },
+  { href: "/#ora", label: "Ora AI" },
+  { href: "/#security", label: "Security" },
+  { href: "/#contact", label: "Contact" },
 ];
 
 const moduleCards: { key: keyof typeof modules; icon: Icon; text: string }[] = [
@@ -111,7 +120,7 @@ function IconBadge({ icon: I, tone = "dark", className }: { icon: Icon; tone?: T
 
 /* ---------------------------------------------------------------- header */
 
-function Header() {
+export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-gold-400/15 bg-navy-950/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -120,9 +129,9 @@ function Header() {
         </Link>
         <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
           {nav.map((n) => (
-            <a key={n.href} href={n.href} className="rounded-full px-3 py-2 text-sm text-white/65 transition hover:bg-white/10 hover:text-white">
+            <Link key={n.href} href={n.href} className="rounded-full px-3 py-2 text-sm text-white/65 transition hover:bg-white/10 hover:text-white">
               {n.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="flex items-center gap-2">
@@ -139,86 +148,6 @@ function Header() {
 }
 
 /* ---------------------------------------------------------------- hero */
-
-function ProductPreview() {
-  const bars = [62, 74, 58, 81, 77, 88, 92];
-  const days = ["M", "T", "W", "T", "F", "S", "S"];
-  const feed = [
-    { who: "PIN 4", where: "Head Office · K40", what: "Clock-in", tone: "text-success" },
-    { who: "PIN 8", where: "Head Office · K40", what: "Clock-in", tone: "text-success" },
-    { who: "Web", where: "Gulberg branch", what: "Clock-out", tone: "text-gold-300" },
-  ];
-
-  return (
-    <div className="relative animate-reveal [animation-delay:250ms]" aria-hidden>
-      <div className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-gold-400/10 blur-3xl" />
-      <div className="glass rounded-[1.75rem] p-4 sm:p-5">
-        <div className="flex items-center justify-between">
-          <div className="flex gap-1.5">
-            <span className="size-2.5 rounded-full bg-white/20" />
-            <span className="size-2.5 rounded-full bg-white/20" />
-            <span className="size-2.5 rounded-full bg-white/20" />
-          </div>
-          <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[11px] font-medium text-success">● Live</span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          {[
-            { k: "On shift", v: "128" },
-            { k: "Attendance", v: "94%" },
-            { k: "Late today", v: "3" },
-          ].map((s) => (
-            <div key={s.k} className="glass-inset rounded-2xl p-3">
-              <p className="text-[11px] text-white/50">{s.k}</p>
-              <p className="mt-1 font-display text-xl font-bold">{s.v}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="glass-inset mt-2.5 rounded-2xl p-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-white/70">Attendance this week</p>
-            <p className="text-[11px] text-white/40">all branches</p>
-          </div>
-          <div className="mt-3 flex h-24 items-end gap-2">
-            {bars.map((h, i) => (
-              <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <div
-                  className={cn("w-full rounded-t-md", i === bars.length - 1 ? "bg-gold-400" : "bg-white/25")}
-                  style={{ height: `${h}%` }}
-                />
-                <span className="text-[10px] text-white/40">{days[i]}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="glass-inset mt-2.5 rounded-2xl p-3">
-          <p className="text-xs font-medium text-white/70">Live punches</p>
-          <ul className="mt-2 space-y-1.5">
-            {feed.map((f, i) => (
-              <li key={i} className="flex items-center justify-between rounded-xl bg-white/[0.04] px-2.5 py-2 text-xs">
-                <span className="flex items-center gap-2">
-                  <Fingerprint className="size-3.5 text-gold-300" />
-                  <span className="font-medium">{f.who}</span>
-                  <span className="hidden text-white/45 sm:inline">{f.where}</span>
-                </span>
-                <span className={f.tone}>{f.what}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <div className="glass-strong absolute left-6 top-full -mt-3 hidden max-w-[17rem] rounded-2xl border-gold-400/30 p-3 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.8)] sm:block lg:-left-8">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-gold-300">
-          <Sparkles className="size-3.5" /> Ora
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-white/80">2 shifts at Gulberg are uncovered tomorrow. Want me to offer them to available staff?</p>
-      </div>
-    </div>
-  );
-}
 
 function Hero() {
   return (
@@ -250,7 +179,7 @@ function Hero() {
           ))}
         </ul>
       </div>
-      <ProductPreview />
+      <HeroShowcase />
     </section>
   );
 }
@@ -447,7 +376,7 @@ function FinalCta() {
           <Link href={AUTH_HREF} className="inline-flex items-center justify-center gap-2 rounded-full bg-navy-800 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(40,36,95,0.8)] transition hover:bg-navy-700 active:scale-[0.97]">
             Get Started <ArrowRight className="size-4" />
           </Link>
-          <a href={`mailto:${brand.contact.email}`} className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-navy-800 transition hover:bg-gold-50 active:scale-[0.97]">
+          <a href="#contact" className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-navy-800 transition hover:bg-gold-50 active:scale-[0.97]">
             Talk to us
           </a>
         </div>
@@ -456,19 +385,163 @@ function FinalCta() {
   );
 }
 
-function Footer() {
+function Contact() {
+  const next = [
+    "We call you to understand your branches, team size and attendance machines.",
+    "We set up your workspace, branches, roles and devices with you.",
+    "Your team goes live, and we stay with you through the first weeks.",
+  ];
+
   return (
-    <footer className="border-t-2 border-gold-400/60 bg-navy-950/70">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-white/55 sm:px-6 md:flex-row md:items-center md:justify-between">
-        <Logo />
-        <div className="flex flex-col gap-1 md:text-right">
-          <p className="text-gold-300/80">{brand.motto}</p>
-          <p>
-            <a href={`mailto:${brand.contact.email}`} className="hover:text-white">{brand.contact.email}</a>
-            <span className="mx-2 text-white/25">·</span>
-            <a href={`tel:${brand.contact.phone}`} className="hover:text-white">{brand.contact.phone}</a>
+    <section id="contact" className="scroll-mt-16 bg-white text-navy-900">
+      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:py-28">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-700">Get Opsora for your company</p>
+          <h2 className="mt-3 text-3xl font-bold tracking-tight text-navy-800 sm:text-4xl">
+            Tell us about your team. <Accent tone="light">We&apos;ll set it up.</Accent>
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-navy-900/65">
+            Pricing is simple: per location and per user. Share a few details and we&apos;ll come back with a plan that fits your company.
           </p>
-          <p>© {brand.company}</p>
+
+          <ol className="mt-8 space-y-4">
+            {next.map((step, i) => (
+              <li key={step} className="flex gap-4">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold-400 font-display text-sm font-bold text-navy-900">{i + 1}</span>
+                <span className="pt-1 text-sm leading-relaxed text-navy-900/75">{step}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-8 space-y-2 text-sm">
+            <a href={`mailto:${brand.contact.email}`} className="flex items-center gap-3 text-navy-800 hover:text-gold-700">
+              <Mail className="size-4 text-gold-600" /> {brand.contact.email}
+            </a>
+            <a href={`tel:${brand.contact.phone}`} className="flex items-center gap-3 text-navy-800 hover:text-gold-700">
+              <Phone className="size-4 text-gold-600" /> {brand.contact.phone}
+            </a>
+          </div>
+        </div>
+
+        <div className={cn(lightCard, "relative border-t-4 border-t-gold-400 p-6 sm:p-8")}>
+          <h3 className="text-lg font-semibold text-navy-800">Request a call back</h3>
+          <p className="mt-1 text-sm text-navy-900/55">Takes about a minute. Fields marked * are required.</p>
+          <div className="mt-6">
+            <ContactForm />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Faq() {
+  return (
+    <Section id="faq" tone="cream" eyebrow="FAQ" title={<>Questions, <Accent tone="cream">answered.</Accent></>}>
+      <div className="mx-auto max-w-3xl space-y-3">
+        {landingFaq.map((f) => (
+          <details key={f.q} className={cn(lightCard, "group p-0 [&_summary::-webkit-details-marker]:hidden")}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 font-semibold text-navy-800">
+              <h3 className="text-base">{f.q}</h3>
+              <ChevronDown className="size-5 shrink-0 text-gold-600 transition group-open:rotate-180" />
+            </summary>
+            <p className="px-6 pb-5 text-sm leading-relaxed text-navy-900/70">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+export function Footer() {
+  const columns: { title: string; links: { label: string; href: string }[] }[] = [
+    {
+      title: "Product",
+      links: [
+        { label: "Modules", href: "/#modules" },
+        { label: "Biometric attendance", href: "/#attendance" },
+        { label: "Ora AI copilot", href: "/#ora" },
+        { label: "Security", href: "/#security" },
+        { label: "FAQ", href: "/#faq" },
+      ],
+    },
+    {
+      title: "Get started",
+      links: [
+        { label: "Sign in", href: AUTH_HREF },
+        { label: "Create an account", href: "/register" },
+        { label: "Request a call back", href: "/#contact" },
+      ],
+    },
+    {
+      title: "Legal",
+      links: [
+        { label: "Privacy Policy", href: "/privacy" },
+        { label: "Terms of Service", href: "/terms" },
+        { label: "Cookie Policy", href: "/cookies" },
+      ],
+    },
+  ];
+
+  return (
+    <footer className="relative border-t-2 border-gold-400 bg-navy-950 text-white">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(251,174,68,0.12),transparent)]" />
+      <div className="relative mx-auto grid w-full max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1.3fr]">
+        <div>
+          <Logo />
+          <p className="mt-5 max-w-xs text-sm leading-relaxed text-white/60">{brand.tagline} {brand.heroLine}</p>
+          <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-300">
+            <BadgeCheck className="size-3.5" /> Built by a cyber security company
+          </p>
+        </div>
+
+        {columns.map((col) => (
+          <nav key={col.title} aria-label={col.title}>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-300">{col.title}</p>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {col.links.map((l) => (
+                <li key={l.label}>
+                  <Link href={l.href} className="text-white/65 transition hover:text-gold-300">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-300">Contact</p>
+          <ul className="mt-4 space-y-3 text-sm text-white/65">
+            <li>
+              <a href={`mailto:${brand.contact.email}`} className="flex items-center gap-2.5 transition hover:text-gold-300">
+                <Mail className="size-4 text-gold-400" /> {brand.contact.email}
+              </a>
+            </li>
+            <li>
+              <a href={`tel:${brand.contact.phone}`} className="flex items-center gap-2.5 transition hover:text-gold-300">
+                <Phone className="size-4 text-gold-400" /> {brand.contact.phone}
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MapPin className="size-4 text-gold-400" /> Pakistan
+            </li>
+          </ul>
+          <Link href="/#contact" className={cn(goldCta, "mt-6 px-5 py-2.5")}>
+            Talk to sales <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="relative border-t border-white/10">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>© {brand.company}. All rights reserved.</p>
+          <nav aria-label="Legal" className="flex gap-4">
+            <Link href="/privacy" className="hover:text-gold-300">Privacy</Link>
+            <Link href="/terms" className="hover:text-gold-300">Terms</Link>
+            <Link href="/cookies" className="hover:text-gold-300">Cookies</Link>
+          </nav>
+          <p className="font-medium text-gold-300/80">{brand.motto}</p>
         </div>
       </div>
     </footer>
@@ -489,6 +562,8 @@ export function LandingPage() {
         <Security />
         <Steps />
         <FinalCta />
+        <Contact />
+        <Faq />
       </main>
       <Footer />
     </div>

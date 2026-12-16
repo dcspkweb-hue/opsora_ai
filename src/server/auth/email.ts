@@ -226,3 +226,48 @@ export async function sendOrganizationInvitationEmail(
         `,
   });
 }
+/**
+ * Notifies the sales inbox about a landing-page lead. Plain text only, so
+ * nothing the visitor typed can be rendered as HTML; header fields are
+ * already stripped of line breaks by the lead validator.
+ */
+export async function sendLeadNotification(lead: {
+  id: string;
+  createdAt: Date;
+  name: string;
+  email: string;
+  phone?: string;
+  companyName: string;
+  industry?: string;
+  city?: string;
+  locations: number;
+  employees: number;
+  message?: string;
+}) {
+  const { config, transporter } = createTransporter();
+  const to = process.env.LEADS_NOTIFY_EMAIL || config.from;
+
+  await transporter.sendMail({
+    from: config.from,
+    to,
+    replyTo: lead.email,
+    subject: `New Opsora lead: ${lead.companyName} (${lead.locations} location(s), ${lead.employees} users)`.slice(0, 200),
+    text: [
+      "A new company wants Opsora AI.",
+      "",
+      `Name:       ${lead.name}`,
+      `Email:      ${lead.email}`,
+      `Phone:      ${lead.phone ?? "-"}`,
+      `Company:    ${lead.companyName}`,
+      `Industry:   ${lead.industry ?? "-"}`,
+      `City:       ${lead.city ?? "-"}`,
+      `Locations:  ${lead.locations}`,
+      `Users:      ${lead.employees}`,
+      "",
+      "Message:",
+      lead.message ?? "-",
+      "",
+      `Lead id: ${lead.id} · received ${lead.createdAt.toISOString()}`,
+    ].join("\n"),
+  });
+}
