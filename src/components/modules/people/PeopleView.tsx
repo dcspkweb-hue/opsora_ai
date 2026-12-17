@@ -1094,6 +1094,8 @@ function JobDescriptionPanel({
 
   useEffect(() => {
     if (!editing) {
+      // Resets the form to the saved job description when not editing. Kept as-is so behaviour does not change.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm(
         jobDescription
           ? {

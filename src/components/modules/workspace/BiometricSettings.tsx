@@ -264,14 +264,18 @@ export function BiometricSettings({
     }, [selectedDeviceId, canManage, punchesPage]);
 
     useEffect(() => {
+        // Loads data when its inputs change; the loader sets its own loading state. Kept as-is so behaviour does not change.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         void loadData();
     }, [loadData]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         void loadMappings();
     }, [loadMappings]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         void loadPunches();
     }, [loadPunches]);
 
@@ -524,7 +528,7 @@ export function BiometricSettings({
                             className={buttonClass}
                             onClick={() => setNewToken("")}
                         >
-                            I've saved it
+                            I&apos;ve saved it
                         </button>
                     </div>
                 </section>
