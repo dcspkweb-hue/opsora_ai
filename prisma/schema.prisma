@@ -844,3 +844,23 @@ model RateLimitBucket {
 
   @@index([resetAt])
 }
+
+// ---------- Marketing ----------
+
+/// Enquiries from the public landing page ("contact us for a subscription").
+model Lead {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  company   String
+  teamSize  String?
+  interest  String? // plan or modules they asked about
+  message   String?
+  source    String   @default("landing")
+  status    String   @default("NEW") // NEW | CONTACTED | WON | LOST
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([status])
+}

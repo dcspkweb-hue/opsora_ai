@@ -226,3 +226,40 @@ export async function sendOrganizationInvitationEmail(
         `,
   });
 }
+/** Tells the sales inbox about a new landing-page enquiry. Goes to LEAD_NOTIFY_EMAIL, or EMAIL_FROM if that is not set. */
+export async function sendLeadNotificationEmail(lead: {
+  name: string;
+  email: string;
+  phone: string | null;
+  company: string;
+  teamSize: string | null;
+  interest: string | null;
+  message: string | null;
+}) {
+  const { config, transporter } = createTransporter();
+  const rows: [string, string | null][] = [
+    ["Name", lead.name],
+    ["Email", lead.email],
+    ["Phone", lead.phone],
+    ["Company", lead.company],
+    ["Team size", lead.teamSize],
+    ["Interested in", lead.interest],
+    ["Message", lead.message],
+  ];
+  const filled = rows.filter((r): r is [string, string] => !!r[1]);
+
+  await transporter.sendMail({
+    from: config.from,
+    to: process.env.LEAD_NOTIFY_EMAIL || config.from,
+    replyTo: lead.email,
+    subject: `New Opsora AI enquiry: ${lead.company}`,
+    text: filled.map(([k, v]) => `${k}: ${v}`).join("\n"),
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px">
+      <h2 style="color:#28245f">New Opsora AI enquiry</h2>
+      <table cellpadding="6" style="border-collapse:collapse">
+        ${filled.map(([k, v]) => `<tr><td style="color:#666;vertical-align:top"><b>${escapeHtml(k)}</b></td><td>${escapeHtml(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}
+      </table>
+      <p style="color:#777;font-size:13px">Reply to this email to answer ${escapeHtml(lead.name)} directly.</p>
+    </div>`,
+  });
+}

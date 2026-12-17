@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/server/db";
 import type { Session } from "@/server/auth/session";
 import { getDashboard } from "@/modules/insights/service";
+import { runOraAgent, type AgentStep, type Proposal } from "./agent";
 
 /**
  * Ora — the AI copilot.
@@ -23,7 +24,7 @@ export const chatInput = z.object({
     .optional(),
 });
 export type ChatTurn = { role: "user" | "assistant"; content: string };
-export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[] };
+export type OraReply = { answer: string; provider: "openrouter" | "anthropic" | "rules"; actions: { label: string; href: string }[]; steps?: AgentStep[]; proposals?: Proposal[] };
 
 function inferActions(q: string, role: string): { label: string; href: string }[] {
   const t = q.toLowerCase();
@@ -40,6 +41,11 @@ function inferActions(q: string, role: string): { label: string; href: string }[
 }
 
 export async function askOra(session: Session, message: string, history: ChatTurn[] = []): Promise<OraReply> {
+  // Agentic path: Ora looks things up with tools and can prepare actions for the user to confirm.
+  const agent = await runOraAgent(session, message, history);
+  if (agent) return { answer: agent.answer, provider: agent.provider, actions: inferActions(message, session.role), steps: agent.steps, proposals: agent.proposals };
+
+  // Fallback: single-shot answer from a data snapshot, then built-in rules (no AI key / provider down).
   const isOwnerOrAdmin = session.role === "OWNER" || session.role === "ADMIN";
   const isEmployeeOnly = session.role === "EMPLOYEE";
 

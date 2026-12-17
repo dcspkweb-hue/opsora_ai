@@ -13,7 +13,7 @@ export default function AcceptInvitationPage() {
             <section className="glass-strong w-full max-w-lg rounded-[2rem] p-8 sm:p-10 animate-reveal">
                 <Suspense
                     fallback={
-                        <p className="text-center text-sm text-white/60">
+                        <p className="text-center text-sm text-white/70">
                             Loading invitation...
                         </p>
                     }

@@ -222,12 +222,12 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
           <Button variant="gold" onClick={() => toast("Ora drafted next week's roster · review before publishing")}>
             <Sparkles size={15} /> Auto-schedule
           </Button>
-          {/* <Button variant="glass" className="!bg-white !text-navy-900" onClick={() => setDraft({ day: 0, branch: data.branches[0], start: "10:00", end: "18:00", employeeId: null })}>
+          {/* <Button variant="glass" className="!bg-silk !text-navy-900" onClick={() => setDraft({ day: 0, branch: data.branches[0], start: "10:00", end: "18:00", employeeId: null })}>
             <CalendarPlus size={15} /> New shift
           </Button> */}
           <Button
             variant="glass"
-            className="!bg-white !text-navy-900"
+            className="!bg-silk !text-navy-900"
             disabled={data.locations.length === 0}
             onClick={() =>
               setDraft({
@@ -285,7 +285,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
               <div className="grid min-w-[760px] grid-cols-[170px_repeat(7,minmax(0,1fr))] gap-1.5 text-xs">
                 <span />
                 {data.days.map((d, i) => (
-                  <span key={d} className={cn("py-1 text-center font-semibold", i === 0 ? "text-gold-300" : "text-white/55")}>
+                  <span key={d} className={cn("py-1 text-center font-semibold", i === 0 ? "text-gold-700" : "text-white/70")}>
                     {d}
                   </span>
                 ))}
@@ -303,14 +303,14 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 </Row>
               </div>
             </div>
-            <p className="text-xs text-white/45">Click an empty cell to add a shift · gold dashed = open shift · red outline = clash with leave or another shift</p>
+            <p className="text-xs text-white/65">Click an empty cell to add a shift · gold dashed = open shift · red outline = clash with leave or another shift</p>
           </GlassCard>
 
           <div className="col-span-12 grid gap-4 md:grid-cols-2 2xl:col-span-3 2xl:grid-cols-1">
             <GlassCard title="Ora suggests" icon={<Sparkles size={15} />} delay={250} className="!border-gold-400/40">
               {suggestion ? (
                 <div className="space-y-3 text-sm">
-                  <p className="text-white/75">
+                  <p className="text-white/90">
                     {suggestion.branch} · {data.days[suggestion.day]} {suggestion.start} ({suggestion.role}) is open.{" "}
                     {freeEmployee ? <><b>{freeEmployee.name}</b> ({freeEmployee.role}) has no shift that day.</> : "Nobody is free that day. Consider a part-timer."}
                   </p>
@@ -332,14 +332,14 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-white/60">Every shift is covered this week.</p>
+                <p className="text-sm text-white/70">Every shift is covered this week.</p>
               )}
             </GlassCard>
             <GlassCard title="Clock-in rules" icon={<ShieldCheck size={15} />} delay={320}>
-              <ul className="space-y-2 text-sm text-white/70">
-                <li className="flex gap-2"><MapPin size={15} className="mt-0.5 text-gold-300" /> GPS geofence 200 m + selfie</li>
-                <li className="flex gap-2"><Fingerprint size={15} className="mt-0.5 text-gold-300" /> Biometric sync (ZKTeco)</li>
-                <li className="flex gap-2"><Users size={15} className="mt-0.5 text-gold-300" /> Late after 5 min · Ramadan timings</li>
+              <ul className="space-y-2 text-sm text-white/80">
+                <li className="flex gap-2"><MapPin size={15} className="mt-0.5 text-gold-700" /> GPS geofence 200 m + selfie</li>
+                <li className="flex gap-2"><Fingerprint size={15} className="mt-0.5 text-gold-700" /> Biometric sync (ZKTeco)</li>
+                <li className="flex gap-2"><Users size={15} className="mt-0.5 text-gold-700" /> Late after 5 min · Ramadan timings</li>
               </ul>
             </GlassCard>
           </div>
@@ -355,7 +355,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                   {data.myAttendance ? (
                     <>
                       <Badge tone="green">Currently clocked in</Badge>
-                      <p className="mt-2 text-sm text-white/70">
+                      <p className="mt-2 text-sm text-white/80">
                         Clock-in time:{" "}
                         <span className="font-semibold text-white tabular-nums">
                           {data.myAttendance.clockIn}
@@ -365,7 +365,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                   ) : (
                     <>
                       <Badge tone="navy">Not clocked in</Badge>
-                      <p className="mt-2 text-sm text-white/60">
+                      <p className="mt-2 text-sm text-white/70">
                         Start your attendance record for today.
                       </p>
                     </>
@@ -385,7 +385,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 </Button>
               </div>
             ) : (
-              <p className="text-sm text-white/60">
+              <p className="text-sm text-white/70">
                 Your account is not linked to an employee profile. Contact your administrator to enable self attendance.
               </p>
             )}
@@ -400,7 +400,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-white/45">
+                  <tr className="text-left text-xs text-white/65">
                     {["Employee", "Branch", "Clock in", "Method", "Status"].map((h) => (
                       <th key={h} className="px-3 pb-2 font-medium">{h}</th>
                     ))}
@@ -409,7 +409,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 <tbody>
                   {data.live.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-white/50">
+                      <td colSpan={5} className="px-3 py-6 text-center text-white/65">
                         No attendance records for today.
                       </td>
                     </tr>
@@ -422,9 +422,9 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                             {l.name}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-white/70">{l.branch}</td>
+                        <td className="px-3 py-3 text-white/80">{l.branch}</td>
                         <td className="px-3 py-3 tabular-nums">{l.time ?? "—"}</td>
-                        <td className="px-3 py-3 text-white/70">{l.method ?? "—"}</td>
+                        <td className="px-3 py-3 text-white/80">{l.method ?? "—"}</td>
                         <td className="px-3 py-3">
                           <Badge tone={l.status === "on-time" ? "green" : l.status === "late" ? "red" : l.status === "missing" ? "gold" : "navy"}>
                             {l.status === "late" ? `late ${l.minutesLate}m` : l.status.replace("-", " ")}
@@ -442,10 +442,10 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
 
       {tab === "open" && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {open.length === 0 && <p className="text-sm text-white/60">No open shifts.</p>}
+          {open.length === 0 && <p className="text-sm text-white/70">No open shifts.</p>}
           {open.map((s, i) => (
             <GlassCard key={s.id} delay={80 * i} title={`${s.role} · ${s.branch}`} icon={<CalendarPlus size={15} />}>
-              <p className="text-sm text-white/70">
+              <p className="text-sm text-white/80">
                 {data.days[s.day]} · {s.start}–{s.end}
               </p>
               {/* <Field label="Assign to">
@@ -488,8 +488,8 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
         <div className="grid gap-4 md:grid-cols-2">
           {data.swaps.map((w, i) => (
             <GlassCard key={w.id} delay={80 * i} title={`${w.from} → ${w.to}`} icon={<Repeat size={15} />}>
-              <p className="text-sm text-white/70">{w.shift}</p>
-              <p className="mt-1 text-xs text-white/50">Reason: {w.reason}</p>
+              <p className="text-sm text-white/80">{w.shift}</p>
+              <p className="mt-1 text-xs text-white/65">Reason: {w.reason}</p>
               <div className="mt-3 flex gap-2">
                 <Button className="px-3 py-1.5 text-xs" onClick={() => toast("Swap declined")}>Decline</Button>
                 <Button variant="gold" className="px-3 py-1.5 text-xs" onClick={() => toast("Swap approved · both employees notified")}>Approve</Button>
@@ -541,10 +541,10 @@ function Row({ label, sub, gold, children }: { label: string; sub: string; gold?
   return (
     <>
       <div className="flex items-center gap-2 pr-2">
-        {gold ? <span className="grid size-7 place-items-center rounded-full border border-dashed border-gold-400 text-gold-300">+</span> : <Avatar name={label} size={28} />}
+        {gold ? <span className="grid size-7 place-items-center rounded-full border border-dashed border-gold-400 text-gold-700">+</span> : <Avatar name={label} size={28} />}
         <span className="min-w-0 leading-tight">
-          <span className={cn("block truncate font-semibold", gold && "text-gold-300")}>{label}</span>
-          <span className="block truncate text-[11px] text-white/45">{sub}</span>
+          <span className={cn("block truncate font-semibold", gold && "text-gold-700")}>{label}</span>
+          <span className="block truncate text-[11px] text-white/65">{sub}</span>
         </span>
       </div>
       {children}
@@ -555,7 +555,7 @@ function Row({ label, sub, gold, children }: { label: string; sub: string; gold?
 function Cell({ items, onAdd }: { items: RosterShift[]; onAdd?: () => void }) {
   if (items.length === 0)
     return onAdd ? (
-      <button onClick={onAdd} aria-label="Add shift" className="glass-inset min-h-11 rounded-xl text-white/0 transition hover:text-white/50">
+      <button onClick={onAdd} aria-label="Add shift" className="glass-inset min-h-11 rounded-xl text-white/0 transition hover:text-white/65">
         +
       </button>
     ) : (
@@ -569,12 +569,12 @@ function Cell({ items, onAdd }: { items: RosterShift[]; onAdd?: () => void }) {
           title={`${s.role} · ${s.branch}`}
           className={cn(
             "rounded-xl px-1.5 py-1.5 text-center font-medium tabular-nums",
-            !s.employeeId ? "border border-dashed border-gold-400 bg-gold-400/10 text-gold-200" : kindStyle[s.kind],
+            !s.employeeId ? "border border-dashed border-gold-400 bg-gold-400/10 text-gold-700" : kindStyle[s.kind],
             s.clash && "ring-2 ring-red-400",
           )}
         >
           {s.start}–{s.end}
-          {!s.employeeId && <span className="block text-[10px] text-gold-300/80">{s.branch}</span>}
+          {!s.employeeId && <span className="block text-[10px] text-gold-700/80">{s.branch}</span>}
         </span>
       ))}
     </div>

@@ -841,7 +841,7 @@ export function SettingsView({
           delay={60}
         >
           {loading ? (
-            <p className="py-6 text-sm text-white/55">
+            <p className="py-6 text-sm text-white/70">
               Loading company profile...
             </p>
           ) : error && !profile ? (
@@ -926,7 +926,7 @@ export function SettingsView({
               </Field>
 
               <div className="md:col-span-2">
-                <p className="text-xs text-white/45">
+                <p className="text-xs text-white/65">
                   Subscription plan: {profile.plan}
                 </p>
               </div>
@@ -948,7 +948,7 @@ export function SettingsView({
                   </Button>
                 </div>
               ) : (
-                <p className="md:col-span-2 text-xs text-white/50">
+                <p className="md:col-span-2 text-xs text-white/65">
                   Only company owners and administrators can edit company
                   profile settings.
                 </p>
@@ -967,10 +967,10 @@ export function SettingsView({
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm text-white/75">
+                <p className="text-sm text-white/90">
                   Manage your company locations and attendance geofence settings.
                 </p>
-                <p className="mt-1 text-xs text-white/40">
+                <p className="mt-1 text-xs text-white/60">
                   {branches.length} branch{branches.length === 1 ? "" : "es"} registered
                 </p>
               </div>
@@ -1064,7 +1064,7 @@ export function SettingsView({
                   </Field>
 
                   <div className="md:col-span-2">
-                    <p className="mb-2 text-xs font-medium text-white/60">
+                    <p className="mb-2 text-xs font-medium text-white/70">
                       GPS coordinates (optional)
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -1101,7 +1101,7 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-white/60">
                   Radius must be between 50 and 5000 metres. GPS coordinates
                   must be entered together.
                 </p>
@@ -1136,17 +1136,17 @@ export function SettingsView({
             )}
 
             {branchesLoading ? (
-              <p className="py-8 text-center text-sm text-white/50">
+              <p className="py-8 text-center text-sm text-white/65">
                 Loading branches...
               </p>
             ) : branches.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
-                <MapPin size={25} className="mx-auto text-white/30" />
-                <p className="mt-3 text-sm text-white/60">
+                <MapPin size={25} className="mx-auto text-white/60" />
+                <p className="mt-3 text-sm text-white/70">
                   No branches have been created yet.
                 </p>
                 {canManage && (
-                  <p className="mt-1 text-xs text-white/35">
+                  <p className="mt-1 text-xs text-white/60">
                     Use Add branch to register your first location.
                   </p>
                 )}
@@ -1160,7 +1160,7 @@ export function SettingsView({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
-                        <div className="rounded-lg bg-gold-400/10 p-2 text-gold-300">
+                        <div className="rounded-lg bg-gold-400/10 p-2 text-gold-700">
                           <MapPin size={18} />
                         </div>
 
@@ -1168,7 +1168,7 @@ export function SettingsView({
                           <h3 className="font-medium text-white">
                             {branch.name}
                           </h3>
-                          <p className="mt-1 text-xs text-white/50">
+                          <p className="mt-1 text-xs text-white/65">
                             {[branch.city, branch.address]
                               .filter(Boolean)
                               .join(" · ") || "No address provided"}
@@ -1192,7 +1192,7 @@ export function SettingsView({
 
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <div className="rounded-lg bg-white/[0.035] p-3">
-                        <div className="flex items-center gap-2 text-xs text-white/45">
+                        <div className="flex items-center gap-2 text-xs text-white/65">
                           <Users size={13} />
                           Employees
                         </div>
@@ -1202,7 +1202,7 @@ export function SettingsView({
                       </div>
 
                       <div className="rounded-lg bg-white/[0.035] p-3">
-                        <div className="flex items-center gap-2 text-xs text-white/45">
+                        <div className="flex items-center gap-2 text-xs text-white/65">
                           <CalendarDays size={13} />
                           Shifts
                         </div>
@@ -1213,7 +1213,7 @@ export function SettingsView({
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
-                      <span className="text-xs text-white/50">
+                      <span className="text-xs text-white/65">
                         Geofence radius
                       </span>
                       <Badge>{branch.radiusM} metres</Badge>
@@ -1221,7 +1221,7 @@ export function SettingsView({
 
                     {branch.latitude !== null &&
                       branch.longitude !== null && (
-                        <p className="mt-2 text-xs text-white/35">
+                        <p className="mt-2 text-xs text-white/60">
                           GPS: {branch.latitude}, {branch.longitude}
                         </p>
                       )}
@@ -1231,13 +1231,13 @@ export function SettingsView({
             )}
 
             {!canManage && (
-              <p className="text-xs text-white/40">
+              <p className="text-xs text-white/60">
                 Only company owners and administrators can create or edit
                 branches.
               </p>
             )}
 
-            <p className="text-xs text-white/35">
+            <p className="text-xs text-white/60">
               Geofence radius is currently a stored branch setting. GPS
               distance enforcement during clock-in has not yet been enabled.
             </p>
@@ -1254,16 +1254,16 @@ export function SettingsView({
         >
           <div className="space-y-4">
             <div>
-              <p className="text-sm text-white/65">
+              <p className="text-sm text-white/80">
                 Manage roles assigned to members of this organization.
               </p>
-              <p className="mt-1 text-xs text-white/40">
+              <p className="mt-1 text-xs text-white/60">
                 Role changes apply to this organization only.
               </p>
             </div>
 
             {membersLoading ? (
-              <p className="py-8 text-center text-sm text-white/50">
+              <p className="py-8 text-center text-sm text-white/65">
                 Loading company members...
               </p>
             ) : membersError ? (
@@ -1278,8 +1278,8 @@ export function SettingsView({
               </div>
             ) : members.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
-                <Users size={25} className="mx-auto text-white/30" />
-                <p className="mt-3 text-sm text-white/60">
+                <Users size={25} className="mx-auto text-white/60" />
+                <p className="mt-3 text-sm text-white/70">
                   No organization members found.
                 </p>
               </div>
@@ -1298,7 +1298,7 @@ export function SettingsView({
                       className="flex flex-col gap-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 md:flex-row md:items-center md:justify-between"
                     >
                       <div className="flex min-w-0 items-start gap-3">
-                        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-gold-400/10 text-sm font-semibold text-gold-300">
+                        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-gold-400/10 text-sm font-semibold text-gold-700">
                           {displayName.charAt(0).toUpperCase()}
                         </div>
 
@@ -1306,7 +1306,7 @@ export function SettingsView({
                           <p className="truncate text-sm font-medium text-white">
                             {displayName}
                           </p>
-                          <p className="truncate text-xs text-white/45">
+                          <p className="truncate text-xs text-white/65">
                             {member.user.email}
                           </p>
 
@@ -1326,7 +1326,7 @@ export function SettingsView({
                             )}
                           </div>
 
-                          <p className="mt-2 text-xs text-white/35">
+                          <p className="mt-2 text-xs text-white/60">
                             Last login:{" "}
                             {member.user.lastLoginAt
                               ? new Date(member.user.lastLoginAt).toLocaleString()
@@ -1350,10 +1350,10 @@ export function SettingsView({
                               <option value="ADMIN">Admin</option>
                             </Select>
                           ) : (
-                            <div className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/75">
+                            <div className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/90">
                               {member.role}
                               {member.role === "OWNER" && (
-                                <span className="ml-2 text-xs text-gold-300">
+                                <span className="ml-2 text-xs text-gold-700">
                                   Protected
                                 </span>
                               )}
@@ -1361,7 +1361,7 @@ export function SettingsView({
                           )}
                         </Field>
                         {updatingMemberId === member.id && (
-                          <p className="mt-1 text-xs text-white/40">
+                          <p className="mt-1 text-xs text-white/60">
                             Updating role...
                           </p>
                         )}
@@ -1389,11 +1389,11 @@ export function SettingsView({
                               ) : (
                                 <>
                                   {branchesLoading ? (
-                                    <p className="text-xs text-white/50">
+                                    <p className="text-xs text-white/65">
                                       Loading company branches...
                                     </p>
                                   ) : branches.length === 0 ? (
-                                    <p className="text-xs text-white/50">
+                                    <p className="text-xs text-white/65">
                                       No branches available. Add branches first.
                                     </p>
                                   ) : (
@@ -1401,7 +1401,7 @@ export function SettingsView({
                                       {branches.map((branch) => (
                                         <label
                                           key={branch.id}
-                                          className="flex cursor-pointer items-center gap-2 text-sm text-white/75"
+                                          className="flex cursor-pointer items-center gap-2 text-sm text-white/90"
                                         >
                                           <input
                                             type="checkbox"
@@ -1453,12 +1453,12 @@ export function SettingsView({
             )}
 
             {!isOwner && (
-              <p className="text-xs text-white/40">
+              <p className="text-xs text-white/60">
                 Only the company owner can change organization member roles.
               </p>
             )}
 
-            <p className="flex items-center gap-2 text-xs text-white/40">
+            <p className="flex items-center gap-2 text-xs text-white/60">
               <KeyRound size={13} />
               2FA / OTP and SSO for Enterprise are on the roadmap.
             </p>
@@ -1475,10 +1475,10 @@ export function SettingsView({
         >
           <div className="space-y-5">
             <div>
-              <p className="text-sm text-white/65">
+              <p className="text-sm text-white/80">
                 Invite people to join this organization by email.
               </p>
-              <p className="mt-1 text-xs text-white/40">
+              <p className="mt-1 text-xs text-white/60">
                 Invitations expire after 7 days. Each invitation can only be accepted once.
               </p>
             </div>
@@ -1538,13 +1538,13 @@ export function SettingsView({
               </div>
 
               {invitationsLoading ? (
-                <p className="py-8 text-center text-sm text-white/50">
+                <p className="py-8 text-center text-sm text-white/65">
                   Loading invitations...
                 </p>
               ) : invitations.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
-                  <Users size={24} className="mx-auto text-white/30" />
-                  <p className="mt-3 text-sm text-white/60">
+                  <Users size={24} className="mx-auto text-white/60" />
+                  <p className="mt-3 text-sm text-white/70">
                     No invitations have been sent yet.
                   </p>
                 </div>
@@ -1572,7 +1572,7 @@ export function SettingsView({
                             <Badge>{invitation.role}</Badge>
                             <Badge>{status}</Badge>
                           </div>
-                          <p className="mt-2 text-xs text-white/40">
+                          <p className="mt-2 text-xs text-white/60">
                             Invited{" "}
                             {new Date(invitation.createdAt).toLocaleDateString()}
                             {" · "}
@@ -1580,7 +1580,7 @@ export function SettingsView({
                             {new Date(invitation.expiresAt).toLocaleDateString()}
                           </p>
                           {invitation.invitedBy && (
-                            <p className="mt-1 text-xs text-white/35">
+                            <p className="mt-1 text-xs text-white/60">
                               Sent by{" "}
                               {invitation.invitedBy.name ||
                                 invitation.invitedBy.email}
@@ -1638,7 +1638,7 @@ export function SettingsView({
                   title={integration.name}
                   icon={<Plug size={15} />}
                 >
-                  <p className="text-sm text-white/60">{integration.desc}</p>
+                  <p className="text-sm text-white/70">{integration.desc}</p>
                   <Badge>Not configured</Badge>
                 </GlassCard>
               ))}
@@ -1659,17 +1659,17 @@ export function SettingsView({
           title="Audit Logs"
           icon={<Shield size={15} />}
         >
-          <p className="mb-4 text-sm text-white/50">
+          <p className="mb-4 text-sm text-white/65">
             Recent activity and changes across your workspace.
             Showing the latest 100 records.
           </p>
 
           {auditLogsLoading ? (
-            <p className="text-sm text-white/50">Loading audit logs...</p>
+            <p className="text-sm text-white/65">Loading audit logs...</p>
           ) : auditLogsError ? (
             <p className="text-sm text-red-400">{auditLogsError}</p>
           ) : auditLogs.length === 0 ? (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-white/65">
               No audit records found.
             </p>
           ) : (
@@ -1684,7 +1684,7 @@ export function SettingsView({
                       <p className="break-all text-sm font-semibold text-white">
                         {formatAuditAction(log.action)}
                       </p>
-                      <p className="mt-1 text-xs text-white/50">
+                      <p className="mt-1 text-xs text-white/65">
                         {log.user?.name || log.user?.email || "System"}
                         {" · "}
                         {formatAuditEntity(log.entity)}
@@ -1693,7 +1693,7 @@ export function SettingsView({
                       </p>
                     </div>
 
-                    <span className="shrink-0 text-xs text-white/40">
+                    <span className="shrink-0 text-xs text-white/60">
                       {new Date(log.createdAt).toLocaleString()}
                     </span>
                   </div>
@@ -1716,9 +1716,9 @@ export function SettingsView({
                         return (
                           <div
                             key={label}
-                            className="rounded-lg border border-white/10 bg-black/10 p-3"
+                            className="rounded-lg border border-white/10 bg-white/5 p-3"
                           >
-                            <p className="mb-2 text-xs font-semibold text-white/60">
+                            <p className="mb-2 text-xs font-semibold text-white/70">
                               {label}
                             </p>
 
@@ -1728,11 +1728,11 @@ export function SettingsView({
                                   key={field}
                                   className="flex flex-col gap-1 border-b border-white/5 pb-2 last:border-0 last:pb-0 sm:flex-row sm:justify-between"
                                 >
-                                  <span className="text-xs text-white/45">
+                                  <span className="text-xs text-white/65">
                                     {formatAuditField(field)}
                                   </span>
 
-                                  <span className="break-words text-xs font-medium text-white/85 sm:text-right">
+                                  <span className="break-words text-xs font-medium text-white/90 sm:text-right">
                                     {formatAuditValue(fieldValue, field)}
                                   </span>
                                 </div>
@@ -1740,11 +1740,11 @@ export function SettingsView({
                             </div>
 
                             <details className="mt-3 border-t border-white/10 pt-2">
-                              <summary className="cursor-pointer text-xs text-white/40 hover:text-white/70">
+                              <summary className="cursor-pointer text-xs text-white/60 hover:text-white/80">
                                 View raw data
                               </summary>
 
-                              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 text-xs text-white/55">
+                              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white/5 p-3 text-xs text-white/70">
                                 {JSON.stringify(value, null, 2)}
                               </pre>
                             </details>
@@ -1759,7 +1759,7 @@ export function SettingsView({
           )}
         </GlassCard>
       )}
-      <p className="text-center text-xs text-white/35">
+      <p className="text-center text-xs text-white/60">
         {brand.product} · {brand.company}
       </p>
     </div>

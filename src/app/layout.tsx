@@ -4,13 +4,16 @@ import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "./globals.css";
 import { brand } from "@/config/brand";
+import { siteUrl } from "@/config/site";
 import { BrandBackground } from "@/components/brand/BrandBackground";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: { default: `${brand.product} · by DCS`, template: `%s · ${brand.product}` },
   description: `${brand.tagline} ${brand.heroLine}`,
   applicationName: brand.product,
   authors: [{ name: brand.company }],
+  openGraph: { siteName: brand.product, type: "website", images: [{ url: brand.logo }] },
 };
 
 export const viewport: Viewport = { themeColor: brand.colors.navyDeep };

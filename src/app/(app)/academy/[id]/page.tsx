@@ -65,7 +65,7 @@ function CourseSkeleton() {
     <div className="space-y-4">
       <Link
         href="/academy"
-        className="inline-flex items-center gap-1.5 text-sm text-white/60"
+        className="inline-flex items-center gap-1.5 text-sm text-white/70"
       >
         <ArrowLeft size={15} /> All courses
       </Link>

@@ -28,11 +28,11 @@ export function GlassCard({
 }) {
   const ready = useReady(delay + 450);
   return (
-    <section className={cn("glass relative flex flex-col overflow-hidden rounded-[var(--radius-glass)] p-5 animate-reveal", className)} style={{ animationDelay: `${delay}ms` }}>
+    <section className={cn("glass group/card relative flex flex-col overflow-hidden rounded-[var(--radius-glass)] p-5 transition-shadow duration-300 animate-reveal before:pointer-events-none before:absolute before:inset-x-6 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-gold-400/80 before:to-transparent hover:shadow-[0_24px_50px_-24px_rgba(40,36,95,0.4)]", className)} style={{ animationDelay: `${delay}ms` }}>
       {(title || action) && (
         <header className="mb-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            {icon && <span className="glass-strong grid size-8 place-items-center rounded-xl text-gold-300">{icon}</span>}
+            {icon && <span className="glass-strong grid size-8 place-items-center rounded-xl text-gold-700">{icon}</span>}
             {title && <h2 className="text-[15px] font-semibold text-white/90">{title}</h2>}
           </div>
           {action}

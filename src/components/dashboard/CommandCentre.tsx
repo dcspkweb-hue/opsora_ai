@@ -45,13 +45,13 @@ export function CommandCentre({ data }: { data: DashboardData }) {
       >
         <div className="glass-strong mt-4 rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-sm text-white/70">
+            <span className="flex items-center gap-2 text-sm text-white/80">
               <span className="grid size-6 place-items-center rounded-full bg-gold-400 text-navy-900">
                 <Users size={13} />
               </span>
               {data.headline.label}
             </span>
-            <span className="grid size-7 place-items-center rounded-full bg-white/90 text-navy-900">
+            <span className="grid size-7 place-items-center rounded-full bg-silk text-navy-900">
               <ArrowUpRight size={14} />
             </span>
           </div>
@@ -60,7 +60,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
             <CountUp value={data.headline.value} />
           </div>
 
-          <div className="text-xs text-white/50">
+          <div className="text-xs text-white/65">
             {data.headline.sub}
           </div>
         </div>
@@ -74,16 +74,16 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                 suffix={k[0]?.suffix ?? ""}
               />
             </div>
-            <div className="text-xs text-white/50">
+            <div className="text-xs text-white/65">
               {k[0]?.label ?? "Attendance today"}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/90 p-3 text-navy-900">
+          <div className="rounded-2xl bg-navy-700 p-3 text-silk shadow-[0_12px_24px_-12px_rgba(40,36,95,0.7)]">
             <div className="font-display text-xl font-semibold">
               <CountUp value={k[1]?.value ?? 0} />
             </div>
-            <div className="text-xs text-navy-700/70">
+            <div className="text-xs text-silk/75">
               {k[1]?.label ?? "Late arrivals"}
             </div>
           </div>
@@ -115,10 +115,10 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                     suffix={kpi.suffix}
                   />
                 </div>
-                <div className="text-[11px] text-white/50">
+                <div className="text-[11px] text-white/65">
                   {kpi.label}
                 </div>
-                <div className="text-[10px] text-white/35">
+                <div className="text-[10px] text-white/60">
                   {kpi.hint}
                 </div>
               </li>
@@ -156,9 +156,9 @@ export function CommandCentre({ data }: { data: DashboardData }) {
           </ul>
 
           <div>
-            <div className="mb-2 flex items-center justify-between text-xs text-white/50">
+            <div className="mb-2 flex items-center justify-between text-xs text-white/65">
               <span>Attendance coverage · 7 days</span>
-              <span className="font-semibold text-gold-300">
+              <span className="font-semibold text-gold-700">
                 Actual
               </span>
             </div>
@@ -176,7 +176,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
         action={<Badge tone="gold">Last 7 days</Badge>}
         bodyClassName="min-h-[250px]"
       >
-        <div className="mb-2 flex flex-wrap gap-4 text-xs text-white/70">
+        <div className="mb-2 flex flex-wrap gap-4 text-xs text-white/80">
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-gold-400" />
             Attended
@@ -185,7 +185,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
             <span className="size-2.5 rounded-full border border-dashed border-white/60" />
             Scheduled
           </span>
-          <span className="text-white/45">
+          <span className="text-white/65">
             {data.headline.sub}
           </span>
         </div>
@@ -204,7 +204,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
         {data.branchShare.length > 0 ? (
           <RoseShareChart data={data.branchShare} />
         ) : (
-          <p className="py-12 text-center text-sm text-white/45">
+          <p className="py-12 text-center text-sm text-white/65">
             No branch data available.
           </p>
         )}
@@ -243,7 +243,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                         "mt-0.5",
                         alert.level === "high"
                           ? "text-red-300"
-                          : "text-gold-300",
+                          : "text-gold-700",
                       )}
                     />
                   )}
@@ -252,7 +252,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                     <span className="block text-sm font-semibold">
                       {alert.title}
                     </span>
-                    <span className="block text-xs text-white/50">
+                    <span className="block text-xs text-white/65">
                       {alert.detail}
                     </span>
                   </span>
@@ -261,7 +261,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
             ))}
           </ul>
         ) : (
-          <p className="py-8 text-center text-sm text-white/45">
+          <p className="py-8 text-center text-sm text-white/65">
             No operational alerts right now.
           </p>
         )}
@@ -275,10 +275,24 @@ export function CommandCentre({ data }: { data: DashboardData }) {
         icon={<History size={15} />}
         action={<Badge tone="gold">{data.activity.length} records</Badge>}
       >
-        <div className="overflow-x-auto">
+        {/* Phones: one compact card per record. Tablet and up: the full table. */}
+        <ul className="space-y-2 sm:hidden">
+          {data.activity.map((record, index) => (
+            <li key={`m-${record.time}-${record.employee}-${index}`} className="glass-inset flex items-center gap-3 rounded-2xl px-3 py-2.5">
+              <span className="w-11 shrink-0 text-xs tabular-nums text-white/70">{record.time}</span>
+              <span className="min-w-0 flex-1 leading-tight">
+                <b className="block truncate text-sm font-medium">{record.employee}</b>
+                <span className="block truncate text-xs text-white/70">{record.branch} · {record.action}</span>
+              </span>
+              <Badge tone={statusTone[record.status]}>{record.status.replace("-", " ")}</Badge>
+            </li>
+          ))}
+          {data.activity.length === 0 && <li className="py-8 text-center text-sm text-white/65">No clock-in activity recorded today.</li>}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
-              <tr className="text-left text-xs text-white/45">
+              <tr className="text-left text-xs text-white/65">
                 {["Time", "Employee", "Branch", "Activity", "Status"].map(
                   (heading) => (
                     <th key={heading} className="px-3 pb-2 font-medium">
@@ -296,16 +310,16 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                   className="animate-reveal"
                   style={{ animationDelay: `${1000 + index * 90}ms` }}
                 >
-                  <td className="glass-inset rounded-l-2xl border-r-0 px-3 py-3 tabular-nums text-white/70">
+                  <td className="glass-inset rounded-l-2xl border-r-0 px-3 py-3 tabular-nums text-white/80">
                     {record.time}
                   </td>
                   <td className="glass-inset border-x-0 px-3 py-3 font-medium">
                     {record.employee}
                   </td>
-                  <td className="glass-inset border-x-0 px-3 py-3 text-white/70">
+                  <td className="glass-inset border-x-0 px-3 py-3 text-white/80">
                     {record.branch}
                   </td>
-                  <td className="glass-inset border-x-0 px-3 py-3 text-white/70">
+                  <td className="glass-inset border-x-0 px-3 py-3 text-white/80">
                     {record.action}
                   </td>
                   <td className="glass-inset rounded-r-2xl border-l-0 px-3 py-3">
@@ -320,7 +334,7 @@ export function CommandCentre({ data }: { data: DashboardData }) {
                 <tr>
                   <td
                     colSpan={5}
-                    className="py-10 text-center text-sm text-white/45"
+                    className="py-10 text-center text-sm text-white/65"
                   >
                     No clock-in activity recorded today.
                   </td>

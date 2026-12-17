@@ -133,7 +133,7 @@ export function PublishCourseButton({
                             type="button"
                             onClick={() => changeStatus("DRAFT")}
                             disabled={isPending}
-                            className="inline-flex items-center gap-2 rounded-xl border border-gold-400/30 px-3 py-2.5 text-sm text-gold-200 transition hover:bg-gold-400/10 disabled:opacity-40"
+                            className="inline-flex items-center gap-2 rounded-xl border border-gold-400/30 px-3 py-2.5 text-sm text-gold-700 transition hover:bg-gold-400/10 disabled:opacity-40"
                         >
                             <EyeOff size={15} />
                             Unpublish
@@ -156,7 +156,7 @@ export function PublishCourseButton({
                         type="button"
                         onClick={() => changeStatus("DRAFT")}
                         disabled={isPending}
-                        className="inline-flex items-center gap-2 rounded-xl border border-gold-400/30 px-3 py-2.5 text-sm text-gold-200 transition hover:bg-gold-400/10 disabled:opacity-40"
+                        className="inline-flex items-center gap-2 rounded-xl border border-gold-400/30 px-3 py-2.5 text-sm text-gold-700 transition hover:bg-gold-400/10 disabled:opacity-40"
                     >
                         <RotateCcw size={15} />
                         Restore to draft
@@ -165,7 +165,7 @@ export function PublishCourseButton({
             </div>
 
             {status === "DRAFT" && !canPublish && (
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-white/65">
                     Add at least one lesson and one quiz question to publish.
                 </p>
             )}

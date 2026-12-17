@@ -20,7 +20,7 @@ export function ForgotPasswordForm() {
     const [busy, setBusy] = useState(false);
 
     const field =
-        "glass-inset mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/30 focus:border-gold-400/70 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
+        "border border-navy-700/25 bg-silk shadow-[inset_0_1px_2px_rgba(40,36,95,0.06)] mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/60 focus:border-gold-500 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
 
     async function submit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -71,7 +71,7 @@ export function ForgotPasswordForm() {
 
     return (
         <form onSubmit={submit} noValidate className="mt-8 space-y-5">
-            <label className="block text-xs font-medium text-white/60">
+            <label className="block text-xs font-medium text-white/70">
                 Email address
 
                 <input
@@ -118,7 +118,7 @@ export function ForgotPasswordForm() {
             <div className="border-t border-white/10 pt-5 text-center">
                 <Link
                     href="/login"
-                    className="text-sm font-semibold text-gold-300 hover:underline"
+                    className="text-sm font-semibold text-gold-700 hover:underline"
                 >
                     Back to sign in
                 </Link>

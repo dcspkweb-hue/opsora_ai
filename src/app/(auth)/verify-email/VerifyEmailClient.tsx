@@ -54,7 +54,7 @@ export function VerifyEmailClient() {
 
     return (
         <div>
-            <div className="mx-auto mb-6 grid size-16 place-items-center rounded-2xl bg-gold-400/10 text-gold-300">
+            <div className="mx-auto mb-6 grid size-16 place-items-center rounded-2xl bg-gold-400/10 text-gold-700">
                 {status === "success" ? (
                     <CheckCircle2 size={32} />
                 ) : (
@@ -68,7 +68,7 @@ export function VerifyEmailClient() {
                     : "Verify your email"}
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-white/60">
+            <p className="mt-3 text-sm leading-6 text-white/70">
                 {status === "success"
                     ? "Your Opsora AI account is now verified. You can sign in."
                     : "Confirm your email address to activate your Opsora AI account."}
@@ -108,9 +108,9 @@ export function VerifyEmailClient() {
             )}
 
             {status !== "success" && (
-                <p className="mt-6 text-sm text-white/50">
+                <p className="mt-6 text-sm text-white/65">
                     Already verified?{" "}
-                    <Link href="/login" className="text-gold-300 hover:underline">
+                    <Link href="/login" className="text-gold-700 hover:underline">
                         Sign in
                     </Link>
                 </p>

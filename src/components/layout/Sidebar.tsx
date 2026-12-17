@@ -131,7 +131,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "glass fixed inset-y-3 left-3 z-40 flex w-[248px] flex-col rounded-[var(--radius-glass)] p-4 transition-transform duration-300 lg:translate-x-0 animate-reveal",
+        "fixed inset-y-3 left-3 z-40 flex w-[248px] flex-col rounded-[var(--radius-glass)] bg-[linear-gradient(180deg,#2d2968,#1a1744)] p-4 text-white shadow-[0_24px_60px_-20px_rgba(19,17,47,0.7)] ring-1 ring-white/10 [--color-white:#fffdf9] transition-transform duration-300 lg:translate-x-0 animate-reveal",
         open ? "translate-x-0" : "-translate-x-[110%]",
       )}
     >
@@ -152,7 +152,7 @@ export function Sidebar({
           </span>
 
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
               Workspace
             </span>
             <span className="block truncate text-sm font-semibold text-white">
@@ -160,18 +160,18 @@ export function Sidebar({
                 ? "Loading companies..."
                 : activeCompany?.companyName ?? "No company"}
             </span>
-            <span className="block truncate text-[11px] capitalize text-white/45">
+            <span className="block truncate text-[11px] capitalize text-white/65">
               {activeCompany?.role.toLowerCase() ?? ""}
             </span>
           </span>
 
           {companiesLoading ? (
-            <Loader2 size={15} className="animate-spin text-white/50" />
+            <Loader2 size={15} className="animate-spin text-white/65" />
           ) : (
             <ChevronDown
               size={16}
               className={cn(
-                "shrink-0 text-white/50 transition-transform",
+                "shrink-0 text-white/65 transition-transform",
                 dropdownOpen && "rotate-180",
               )}
             />
@@ -179,8 +179,8 @@ export function Sidebar({
         </button>
 
         {dropdownOpen && (
-          <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-[#111d35] p-1.5 shadow-2xl">
-            <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
+          <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-navy-800 p-1.5 shadow-2xl">
+            <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
               Your companies
             </p>
 
@@ -198,7 +198,7 @@ export function Sidebar({
                     "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition",
                     company.isActive
                       ? "bg-gold-400/10 text-white"
-                      : "text-white/65 hover:bg-white/[0.06] hover:text-white",
+                      : "text-white/80 hover:bg-white/[0.06] hover:text-white",
                     "disabled:cursor-wait disabled:opacity-60",
                   )}
                 >
@@ -214,7 +214,7 @@ export function Sidebar({
                     <span className="block truncate text-sm font-medium">
                       {company.companyName}
                     </span>
-                    <span className="block text-[11px] capitalize text-white/40">
+                    <span className="block text-[11px] capitalize text-white/60">
                       {company.role.toLowerCase()}
                     </span>
                   </span>
@@ -229,7 +229,7 @@ export function Sidebar({
         )}
 
         {companiesError && (
-          <p className="mt-2 px-2 text-xs text-red-300" role="alert">
+          <p className="mt-2 px-2 text-xs text-[#ffb4b4]" role="alert">
             {companiesError}
           </p>
         )}
@@ -239,7 +239,7 @@ export function Sidebar({
         {navigation.map((group, gi) => (
           <div key={gi}>
             {group.title && (
-              <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">
+              <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">
                 {group.title}
               </div>
             )}
@@ -264,8 +264,8 @@ export function Sidebar({
                       className={cn(
                         "group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition",
                         active
-                          ? "glass-strong text-white"
-                          : "text-white/60 hover:bg-white/[0.06] hover:text-white",
+                          ? "bg-white/15 text-white shadow-[inset_3px_0_0_0_var(--color-gold-400)]"
+                          : "text-white/75 hover:bg-white/10 hover:text-white",
                       )}
                     >
                       <span
@@ -273,7 +273,7 @@ export function Sidebar({
                           "grid size-7 place-items-center rounded-full transition",
                           active
                             ? "bg-gold-400 text-navy-900 shadow-[0_0_18px_rgba(251,174,68,0.6)]"
-                            : "bg-white/[0.06] group-hover:text-gold-300",
+                            : "bg-white/10 group-hover:text-gold-300",
                         )}
                       >
                         <NavIcon name={item.icon} size={15} />
@@ -290,7 +290,7 @@ export function Sidebar({
 
       <button
         onClick={logout}
-        className="mt-4 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white"
+        className="mt-4 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm text-white/70 transition hover:bg-white/[0.06] hover:text-white"
       >
         <span className="grid size-7 place-items-center rounded-full bg-white/[0.06]">
           <LogOut size={15} />

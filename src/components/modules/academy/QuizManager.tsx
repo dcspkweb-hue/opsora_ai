@@ -247,7 +247,7 @@ export function QuizManager({
             icon={<FileQuestion size={15} />}
         >
             {!isDraft && (
-                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-200">
+                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-700">
                     Only draft courses can be modified. Change the course status to
                     DRAFT before editing quiz questions.
                 </p>
@@ -260,7 +260,7 @@ export function QuizManager({
                     </h3>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">Question</span>
+                        <span className="text-sm text-white/80">Question</span>
                         <textarea
                             required
                             minLength={5}
@@ -274,16 +274,16 @@ export function QuizManager({
                                 }))
                             }
                             placeholder="What does HTML stand for?"
-                            className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                            className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                         />
                     </label>
 
                     <div className="space-y-3">
                         <div className="flex items-center justify-between gap-3">
-                            <span className="text-sm font-medium text-white/75">
+                            <span className="text-sm font-medium text-white/90">
                                 Answer options
                             </span>
-                            <span className="text-xs text-white/40">
+                            <span className="text-xs text-white/60">
                                 {form.options.length}/6 options
                             </span>
                         </div>
@@ -315,7 +315,7 @@ export function QuizManager({
                                         updateOption(index, event.target.value)
                                     }
                                     placeholder={`Option ${index + 1}`}
-                                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                                    className="min-w-0 flex-1 rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                                 />
 
                                 <button
@@ -323,14 +323,14 @@ export function QuizManager({
                                     disabled={form.options.length <= 2}
                                     onClick={() => removeOption(index)}
                                     title="Remove option"
-                                    className="rounded-lg p-2 text-white/45 hover:bg-red-400/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-25"
+                                    className="rounded-lg p-2 text-white/65 hover:bg-red-400/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-25"
                                 >
                                     <X size={16} />
                                 </button>
                             </div>
                         ))}
 
-                        <p className="text-xs text-white/40">
+                        <p className="text-xs text-white/60">
                             Select the radio button beside the correct answer.
                         </p>
 
@@ -338,7 +338,7 @@ export function QuizManager({
                             <button
                                 type="button"
                                 onClick={addOption}
-                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/65 transition hover:border-gold-400/40 hover:text-gold-200"
+                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 transition hover:border-gold-400/40 hover:text-gold-700"
                             >
                                 <Plus size={14} />
                                 Add option
@@ -371,7 +371,7 @@ export function QuizManager({
                                 type="button"
                                 onClick={resetForm}
                                 disabled={isSaving}
-                                className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white/70 hover:border-white/25"
+                                className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-white/80 hover:border-white/25"
                             >
                                 <X size={15} />
                                 Cancel
@@ -395,7 +395,7 @@ export function QuizManager({
 
             <div className="space-y-3">
                 {questions.length === 0 ? (
-                    <p className="py-5 text-sm text-white/50">
+                    <p className="py-5 text-sm text-white/65">
                         No quiz questions have been added yet.
                     </p>
                 ) : (
@@ -414,7 +414,7 @@ export function QuizManager({
                                         <button
                                             type="button"
                                             onClick={() => editQuestion(question)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:border-gold-400/40 hover:text-gold-200"
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 hover:border-gold-400/40 hover:text-gold-700"
                                         >
                                             <Pencil size={14} />
                                             Edit
@@ -439,7 +439,7 @@ export function QuizManager({
                                         key={optionIndex}
                                         className={`rounded-lg px-3 py-2 text-sm ${optionIndex === question.correctIndex
                                                 ? "border border-green-400/20 bg-green-400/10 text-green-300"
-                                                : "bg-white/5 text-white/55"
+                                                : "bg-white/5 text-white/70"
                                             }`}
                                     >
                                         {option}

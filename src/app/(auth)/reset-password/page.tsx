@@ -16,13 +16,13 @@ export default function ResetPasswordPage() {
 
                 <h1 className="text-2xl font-bold">Create a new password</h1>
 
-                <p className="mt-2 text-sm leading-6 text-white/55">
+                <p className="mt-2 text-sm leading-6 text-white/70">
                     Choose a strong password to secure your Opsora AI account.
                 </p>
 
                 <Suspense
                     fallback={
-                        <p className="mt-8 text-sm text-white/60">
+                        <p className="mt-8 text-sm text-white/70">
                             Loading password reset...
                         </p>
                     }

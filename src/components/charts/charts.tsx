@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /* Helpers ---------------------------------------------------------------- */
@@ -33,6 +33,8 @@ function scale(
   w: number,
   h: number,
   pad = { t: 16, r: 8, b: 24, l: 34 },
+  /** Number of x positions. Defaults to values.length; pass it when `values` mixes several series. */
+  count = values.length,
 ) {
   const finiteValues = values.filter(Number.isFinite);
 
@@ -54,9 +56,9 @@ function scale(
 
   const x = (i: number) =>
     pad.l +
-    (values.length <= 1
+    (count <= 1
       ? 0.5
-      : i / (values.length - 1)) *
+      : i / (count - 1)) *
     (w - pad.l - pad.r);
 
   const y = (v: number) => {
@@ -75,9 +77,18 @@ function scale(
 /* 1. Hatched area chart (the yellow striped chart in the video, in DCS gold) ---- */
 export function HatchedAreaChart({ data, height = 220 }: { data: { label: string; attended: number; scheduled: number }[]; height?: number }) {
   const id = useId().replace(/:/g, "");
-  const w = 640;
+  // Draw at the card's real width so labels keep their size on phones (a fixed 640px viewBox shrinks them).
+  const wrap = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(640);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const vals = data.map((d) => d.attended);
-  const s = scale([...vals, ...data.map((d) => d.scheduled)], w, height);
+  const s = scale([...vals, ...data.map((d) => d.scheduled)], w, height, undefined, data.length);
   const pts = vals.map((v, i) => ({ x: s.x(i), y: s.y(v) }));
   const sched = data.map((d, i) => ({ x: s.x(i), y: s.y(d.scheduled) }));
   const line = smoothPath(pts);
@@ -86,6 +97,7 @@ export function HatchedAreaChart({ data, height = 220 }: { data: { label: string
   const ticks = [0, 0.33, 0.66, 1].map((t) => s.min + t * (s.max - s.min));
 
   return (
+    <div ref={wrap} className="w-full">
     <svg viewBox={`0 0 ${w} ${height}`} className="h-auto w-full overflow-visible" role="img" aria-label="Attendance trend">
       <defs>
         <pattern id={`hatch-${id}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
@@ -107,33 +119,34 @@ export function HatchedAreaChart({ data, height = 220 }: { data: { label: string
 
       {ticks.map((t, i) => (
         <g key={i}>
-          <line x1={s.pad.l} x2={w - s.pad.r} y1={s.y(t)} y2={s.y(t)} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />
-          <text x={s.pad.l - 8} y={s.y(t) + 4} textAnchor="end" className="fill-white/40 text-[10px]">
+          <line x1={s.pad.l} x2={w - s.pad.r} y1={s.y(t)} y2={s.y(t)} stroke="rgba(40,36,95,0.1)" strokeDasharray="3 5" />
+          <text x={s.pad.l - 8} y={s.y(t) + 4} textAnchor="end" className="fill-white/60 text-[10px]">
             {Math.round(t)}
           </text>
         </g>
       ))}
       {data.map((d, i) => (
-        <text key={d.label} x={s.x(i)} y={height - 4} textAnchor="middle" className="fill-white/45 text-[10px]">
+        <text key={d.label} x={s.x(i)} y={height - 4} textAnchor="middle" className="fill-white/65 text-[10px]">
           {d.label}
         </text>
       ))}
 
       <g clipPath={`url(#reveal-${id})`}>
         <path d={area} fill={`url(#hatch-${id})`} mask={`url(#m-${id})`} />
-        <path d={smoothPath(sched)} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" strokeDasharray="4 6" />
+        <path d={smoothPath(sched)} fill="none" stroke="rgba(40,36,95,0.35)" strokeWidth="1.5" strokeDasharray="4 6" />
         <path d={line} fill="none" stroke="#FBAE44" strokeWidth="2.5" strokeLinecap="round" />
         {pts.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={i === peak ? 5 : 2.5} fill={i === peak ? "#FBAE44" : "#13112f"} stroke="#FBAE44" strokeWidth="1.5" />
+          <circle key={i} cx={p.x} cy={p.y} r={i === peak ? 5 : 2.5} fill={i === peak ? "#FBAE44" : "#fff"} stroke="#FBAE44" strokeWidth="1.5" />
         ))}
       </g>
       <g className="animate-reveal [animation-delay:1.4s]">
-        <rect x={pts[peak].x - 26} y={pts[peak].y - 34} width="52" height="22" rx="11" fill="white" />
-        <text x={pts[peak].x} y={pts[peak].y - 19} textAnchor="middle" className="fill-navy-900 text-[11px] font-semibold">
+        <rect x={pts[peak].x - 26} y={pts[peak].y - 34} width="52" height="22" rx="11" fill="#28245F" />
+        <text x={pts[peak].x} y={pts[peak].y - 19} textAnchor="middle" className="fill-silk text-[11px] font-semibold">
           {vals[peak]}
         </text>
       </g>
     </svg>
+    </div>
   );
 }
 
@@ -155,11 +168,11 @@ export function OverviewLine({ values, label, height = 150 }: { values: number[]
       </defs>
       <path d={`${d} L ${pts.at(-1)!.x} ${height} L ${pts[0].x} ${height} Z`} fill={`url(#g-${id})`} className="animate-reveal [animation-delay:0.6s]" />
       <path d={d} fill="none" stroke="#FBAE44" strokeWidth="2.5" strokeLinecap="round" pathLength={1} strokeDasharray="1" style={{ ["--len" as string]: 1 }} className="animate-draw" />
-      <line x1={pts[mi].x} x2={pts[mi].x} y1={pts[mi].y} y2={height} stroke="rgba(255,255,255,0.35)" strokeDasharray="3 4" />
-      <circle cx={pts[mi].x} cy={pts[mi].y} r="5" fill="#13112f" stroke="white" strokeWidth="2" />
+      <line x1={pts[mi].x} x2={pts[mi].x} y1={pts[mi].y} y2={height} stroke="rgba(40,36,95,0.35)" strokeDasharray="3 4" />
+      <circle cx={pts[mi].x} cy={pts[mi].y} r="5" fill="#fff" stroke="#28245F" strokeWidth="2" />
       <g className="animate-reveal [animation-delay:1.3s]">
-        <rect x={pts[mi].x - 30} y={pts[mi].y - 30} width="60" height="20" rx="10" fill="white" />
-        <text x={pts[mi].x} y={pts[mi].y - 16} textAnchor="middle" className="fill-navy-900 text-[10px] font-bold">
+        <rect x={pts[mi].x - 30} y={pts[mi].y - 30} width="60" height="20" rx="10" fill="#28245F" />
+        <text x={pts[mi].x} y={pts[mi].y - 16} textAnchor="middle" className="fill-silk text-[10px] font-bold">
           {label}
         </text>
       </g>
@@ -198,7 +211,7 @@ export function RoseShareChart({ data }: { data: { name: string; value: number }
               d={s.path}
               fill={s.color}
               fillOpacity={active === null || active === s.i ? 0.85 : 0.25}
-              stroke="rgba(255,255,255,0.35)"
+              stroke="rgba(40,36,95,0.35)"
               strokeWidth="1"
               onMouseEnter={() => setActive(s.i)}
               onMouseLeave={() => setActive(null)}
@@ -213,7 +226,7 @@ export function RoseShareChart({ data }: { data: { name: string; value: number }
         {sectors.map((s) => (
           <li key={s.name} className={cn("flex items-center gap-1.5 transition", active !== null && active !== s.i && "opacity-40")} onMouseEnter={() => setActive(s.i)} onMouseLeave={() => setActive(null)}>
             <span className="size-2 rounded-full" style={{ background: s.color }} />
-            <span className="truncate text-white/70">{s.name}</span>
+            <span className="truncate text-white/80">{s.name}</span>
             <span className="ml-auto font-semibold">{s.value}%</span>
           </li>
         ))}
@@ -228,14 +241,14 @@ export function CoverageBars({ data }: { data: { label: string; value: number }[
     <div className="flex h-full items-end gap-2">
       {data.map((d, i) => (
         <div key={d.label} className="flex flex-1 flex-col items-center gap-1.5">
-          <span className="text-[10px] font-semibold text-white/60">{d.value}%</span>
-          <div className="glass-inset relative h-24 w-full overflow-hidden rounded-full">
+          <span className="text-[10px] font-semibold text-white/70">{d.value}%</span>
+          <div className="glass-inset relative mx-auto h-24 w-full max-w-[64px] overflow-hidden rounded-2xl">
             <div
-              className={cn("absolute inset-x-0 bottom-0 origin-bottom rounded-full animate-[rise_1s_cubic-bezier(0.22,1,0.36,1)_both]", d.value < 85 ? "bg-white/35" : "bg-gold-400")}
+              className={cn("absolute inset-x-0 bottom-0 origin-bottom rounded-2xl animate-[rise_1s_cubic-bezier(0.22,1,0.36,1)_both]", d.value < 85 ? "bg-white/35" : "bg-gold-400")}
               style={{ height: `${d.value}%`, animationDelay: `${0.2 + i * 0.07}s` }}
             />
           </div>
-          <span className="text-[10px] text-white/50">{d.label}</span>
+          <span className="text-[10px] text-white/65">{d.label}</span>
         </div>
       ))}
       <style>{`@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}`}</style>

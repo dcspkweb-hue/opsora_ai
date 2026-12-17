@@ -22,7 +22,7 @@ type Invitation = {
 type PageStatus = "loading" | "ready" | "submitting" | "success" | "error";
 
 const inputClass =
-    "glass-inset mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/30 focus:border-gold-400/70 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
+    "border border-navy-700/25 bg-silk shadow-[inset_0_1px_2px_rgba(40,36,95,0.06)] mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/60 focus:border-gold-500 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
 
 export function AcceptInvitationClient() {
     const searchParams = useSearchParams();
@@ -204,7 +204,7 @@ export function AcceptInvitationClient() {
         return (
             <div className="py-8 text-center">
                 <div className="mx-auto mb-4 size-10 animate-spin rounded-full border-2 border-gold-400/20 border-t-gold-400" />
-                <p className="text-sm text-white/60">
+                <p className="text-sm text-white/70">
                     Checking your invitation...
                 </p>
             </div>
@@ -220,7 +220,7 @@ export function AcceptInvitationClient() {
 
                 <h1 className="text-2xl font-bold">Invitation unavailable</h1>
 
-                <p className="mt-3 text-sm leading-6 text-white/60">
+                <p className="mt-3 text-sm leading-6 text-white/70">
                     {message}
                 </p>
 
@@ -245,13 +245,13 @@ export function AcceptInvitationClient() {
                     Invitation accepted!
                 </h1>
 
-                <p className="mt-3 text-sm leading-6 text-white/60">
+                <p className="mt-3 text-sm leading-6 text-white/70">
                     {message}
                 </p>
 
                 {isSignedIn ? (
                     <>
-                        <p className="mt-3 text-xs leading-5 text-white/45">
+                        <p className="mt-3 text-xs leading-5 text-white/65">
                             Your existing session and active workspace have not
                             been changed. You can switch workspaces when the
                             organization switcher is available.
@@ -280,7 +280,7 @@ export function AcceptInvitationClient() {
 
     return (
         <div>
-            <div className="mx-auto mb-6 grid size-16 place-items-center rounded-2xl bg-gold-400/10 text-gold-300">
+            <div className="mx-auto mb-6 grid size-16 place-items-center rounded-2xl bg-gold-400/10 text-gold-700">
                 <Users size={32} />
             </div>
 
@@ -288,28 +288,28 @@ export function AcceptInvitationClient() {
                 You&apos;re invited!
             </h1>
 
-            <p className="mt-2 text-center text-sm leading-6 text-white/60">
+            <p className="mt-2 text-center text-sm leading-6 text-white/70">
                 You have been invited to join a workspace on Opsora AI.
             </p>
 
             <div className="glass-inset mt-6 space-y-3 rounded-2xl p-4">
                 <div>
-                    <p className="text-xs text-white/45">Company</p>
+                    <p className="text-xs text-white/65">Company</p>
                     <p className="mt-1 font-semibold">
                         {invitation.companyName}
                     </p>
                 </div>
 
                 <div>
-                    <p className="text-xs text-white/45">Invited email</p>
+                    <p className="text-xs text-white/65">Invited email</p>
                     <p className="mt-1 flex items-center gap-2 text-sm">
-                        <Mail size={15} className="text-gold-300" />
+                        <Mail size={15} className="text-gold-700" />
                         {invitation.email}
                     </p>
                 </div>
 
                 <div>
-                    <p className="text-xs text-white/45">Assigned role</p>
+                    <p className="text-xs text-white/65">Assigned role</p>
                     <p className="mt-1 text-sm font-medium">
                         {invitation.role}
                     </p>
@@ -318,7 +318,7 @@ export function AcceptInvitationClient() {
 
             {isSignedIn ? (
                 <>
-                    <p className="mt-6 text-sm leading-6 text-white/60">
+                    <p className="mt-6 text-sm leading-6 text-white/70">
                         Accept this invitation using your currently signed-in
                         account. Its email address must match the invited email.
                     </p>
@@ -371,7 +371,7 @@ export function AcceptInvitationClient() {
                             placeholder="At least 12 characters"
                             className={inputClass}
                         />
-                        <p className="mt-2 text-xs leading-5 text-white/40">
+                        <p className="mt-2 text-xs leading-5 text-white/60">
                             Include uppercase and lowercase letters, a number,
                             and a special character.
                         </p>
@@ -404,11 +404,11 @@ export function AcceptInvitationClient() {
                         {status !== "submitting" && <ArrowRight size={16} />}
                     </button>
 
-                    <p className="text-center text-sm text-white/50">
+                    <p className="text-center text-sm text-white/65">
                         Already have an account?{" "}
                         <Link
                             href={loginUrl}
-                            className="text-gold-300 hover:underline"
+                            className="text-gold-700 hover:underline"
                         >
                             Sign in first
                         </Link>
@@ -425,7 +425,7 @@ export function AcceptInvitationClient() {
                 </p>
             )}
 
-            <p className="mt-6 text-center text-xs text-white/35">
+            <p className="mt-6 text-center text-xs text-white/60">
                 Invitation links expire after 7 days.
             </p>
         </div>

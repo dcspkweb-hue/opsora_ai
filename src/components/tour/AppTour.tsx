@@ -248,7 +248,7 @@ export function AppTour({
     <div className="fixed bottom-5 right-5 z-50 w-[min(420px,calc(100vw-2rem))]">
       <div className="glass-strong relative rounded-3xl border border-gold-400/30 p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-700">
             <Compass size={13} /> Ora Guided Tour · {stepIndex + 1}/{TOUR_STEPS.length}
           </span>
           <button
@@ -268,12 +268,12 @@ export function AppTour({
         </div>
 
         <div className="mt-4 flex items-start gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/15 text-gold-300">
+          <div className="grid size-10 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/15 text-gold-700">
             <Icon size={20} />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-white">{step.title}</h2>
-            <p className="text-xs text-gold-300/90">{step.subtitle}</p>
+            <p className="text-xs text-gold-700/90">{step.subtitle}</p>
           </div>
         </div>
 

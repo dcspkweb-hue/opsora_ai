@@ -53,7 +53,7 @@ export default async function AcademyCourseManagePage({
         <div className="space-y-6">
             <Link
                 href="/academy/manage"
-                className="inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-gold-300"
+                className="inline-flex items-center gap-2 text-sm text-white/70 transition hover:text-gold-700"
             >
                 <ArrowLeft size={15} />
                 Back to course management
@@ -61,7 +61,7 @@ export default async function AcademyCourseManagePage({
 
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <p className="text-xs uppercase tracking-wider text-gold-300">
+                    <p className="text-xs uppercase tracking-wider text-gold-700">
                         Academy course editor
                     </p>
 
@@ -69,7 +69,7 @@ export default async function AcademyCourseManagePage({
                         {course.title}
                     </h1>
 
-                    <p className="mt-1 text-sm text-white/55">
+                    <p className="mt-1 text-sm text-white/70">
                         {course.description || "No course description provided."}
                     </p>
                 </div>
@@ -127,7 +127,7 @@ export default async function AcademyCourseManagePage({
 
             <GlassCard title="Course lessons" icon={<BookOpen size={15} />}>
                 {course.lessons.length === 0 ? (
-                    <p className="py-5 text-sm text-white/50">
+                    <p className="py-5 text-sm text-white/65">
                         No lessons have been added yet.
                     </p>
                 ) : (
@@ -142,16 +142,16 @@ export default async function AcademyCourseManagePage({
                                         {lesson.order}. {lesson.title}
                                     </h3>
 
-                                    <span className="text-xs text-white/45">
+                                    <span className="text-xs text-white/65">
                                         {lesson.durationMinutes} minutes
                                     </span>
                                 </div>
 
-                                <p className="mt-2 line-clamp-2 text-sm text-white/50">
+                                <p className="mt-2 line-clamp-2 text-sm text-white/65">
                                     {lesson.content}
                                 </p>
 
-                                <p className="mt-2 text-xs text-white/40">
+                                <p className="mt-2 text-xs text-white/60">
                                     {lesson.materials.length} attached materials
                                 </p>
                             </div>
@@ -187,7 +187,7 @@ export default async function AcademyCourseManagePage({
                 icon={<FileQuestion size={15} />}
             >
                 {course.questions.length === 0 ? (
-                    <p className="py-5 text-sm text-white/50">
+                    <p className="py-5 text-sm text-white/65">
                         No quiz questions have been added yet.
                     </p>
                 ) : (
@@ -207,7 +207,7 @@ export default async function AcademyCourseManagePage({
                                             key={optionIndex}
                                             className={`rounded-lg px-3 py-2 text-sm ${optionIndex === question.correctIndex
                                                 ? "border border-green-400/20 bg-green-400/10 text-green-300"
-                                                : "bg-white/5 text-white/55"
+                                                : "bg-white/5 text-white/70"
                                                 }`}
                                         >
                                             {option}

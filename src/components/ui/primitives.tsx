@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
 
 type Variant = "gold" | "glass" | "ghost";
 const variants: Record<Variant, string> = {
-  gold: "bg-gold-400 text-navy-900 hover:bg-gold-300 shadow-[0_8px_24px_-8px_rgba(251,174,68,0.7)]",
-  glass: "glass-strong text-white hover:bg-white/15",
-  ghost: "text-white/70 hover:text-white hover:bg-white/10",
+  gold: "bg-gold-400 text-navy-900 shadow-[0_8px_24px_-8px_rgba(251,174,68,0.7)] hover:-translate-y-px hover:bg-gold-300 hover:shadow-[0_14px_28px_-8px_rgba(251,174,68,0.9)]",
+  glass: "glass-strong text-white hover:border-gold-500/70 hover:bg-gold-50",
+  ghost: "text-white/80 hover:text-white hover:bg-white/10",
 };
 
 export function Button({ variant = "glass", className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
@@ -20,10 +20,10 @@ export function Button({ variant = "glass", className, ...props }: ButtonHTMLAtt
 }
 
 const tones = {
-  gold: "bg-gold-400/15 text-gold-300 ring-gold-400/30",
+  gold: "bg-gold-400/15 text-gold-700 ring-gold-400/30",
   green: "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30",
   red: "bg-red-400/15 text-red-300 ring-red-400/30",
-  navy: "bg-white/10 text-white/80 ring-white/15",
+  navy: "bg-white/10 text-white/90 ring-white/15",
 };
 export function Badge({ tone = "navy", children }: { tone?: keyof typeof tones; children: ReactNode }) {
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1", tones[tone])}>{children}</span>;
@@ -37,7 +37,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
         <button
           key={o}
           onClick={() => onChange(o)}
-          className={cn("rounded-full px-3.5 py-1 text-xs font-semibold transition", value === o ? "bg-white text-navy-900 shadow" : "text-white/60 hover:text-white")}
+          className={cn("rounded-full px-3.5 py-1 text-xs font-semibold transition", value === o ? "bg-silk text-navy-900 shadow" : "text-white/70 hover:text-white")}
         >
           {o}
         </button>

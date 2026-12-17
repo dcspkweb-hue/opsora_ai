@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
 
                 <h1 className="text-2xl font-bold">Forgot your password?</h1>
 
-                <p className="mt-2 text-sm leading-6 text-white/55">
+                <p className="mt-2 text-sm leading-6 text-white/70">
                     Enter the email address associated with your Opsora AI account.
                     We&apos;ll send you a link to reset your password.
                 </p>

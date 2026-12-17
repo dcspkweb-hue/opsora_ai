@@ -296,9 +296,9 @@ export function CourseMaterialManager({
             >
                 <div className="flex min-w-0 items-center gap-3">
                     {material.type === "VIDEO" ? (
-                        <Film size={19} className="shrink-0 text-gold-300" />
+                        <Film size={19} className="shrink-0 text-gold-700" />
                     ) : (
-                        <FileText size={19} className="shrink-0 text-gold-300" />
+                        <FileText size={19} className="shrink-0 text-gold-700" />
                     )}
 
                     <div className="min-w-0">
@@ -306,7 +306,7 @@ export function CourseMaterialManager({
                             {material.title}
                         </p>
 
-                        <p className="mt-1 text-xs text-white/45">
+                        <p className="mt-1 text-xs text-white/65">
                             {material.format?.toUpperCase() || material.type}
                             {" · "}
                             {formatBytes(material.fileSize)}
@@ -316,7 +316,7 @@ export function CourseMaterialManager({
                         </p>
 
                         {material.originalFilename && (
-                            <p className="mt-1 truncate text-xs text-white/35">
+                            <p className="mt-1 truncate text-xs text-white/60">
                                 {material.originalFilename}
                             </p>
                         )}
@@ -326,7 +326,7 @@ export function CourseMaterialManager({
                 <div className="flex shrink-0 items-center gap-2">
                     <a
                         href={`/api/v1/courses/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(material.id)}/download`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 transition hover:border-gold-400/40 hover:text-gold-200"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/80 transition hover:border-gold-400/40 hover:text-gold-700"
                     >
                         <Download size={14} />
                         Download
@@ -354,7 +354,7 @@ export function CourseMaterialManager({
             icon={<Paperclip size={15} />}
         >
             {!isDraft && (
-                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-200">
+                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-700">
                     Only draft courses can be modified. Change the course status
                     to DRAFT before uploading or deleting materials.
                 </p>
@@ -366,7 +366,7 @@ export function CourseMaterialManager({
 
                     <div className="grid gap-4 sm:grid-cols-2">
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">
+                            <span className="text-sm text-white/80">
                                 Material type
                             </span>
 
@@ -376,7 +376,7 @@ export function CourseMaterialManager({
                                 onChange={(event) =>
                                     setType(event.target.value as "VIDEO" | "DOCUMENT")
                                 }
-                                className="w-full rounded-xl border border-white/10 bg-[#171717] px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                             >
                                 <option value="VIDEO">Video</option>
                                 <option value="DOCUMENT">Document</option>
@@ -384,7 +384,7 @@ export function CourseMaterialManager({
                         </label>
 
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">
+                            <span className="text-sm text-white/80">
                                 Attach to
                             </span>
 
@@ -392,7 +392,7 @@ export function CourseMaterialManager({
                                 value={lessonId}
                                 disabled={isUploading}
                                 onChange={(event) => setLessonId(event.target.value)}
-                                className="w-full rounded-xl border border-white/10 bg-[#171717] px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                             >
                                 <option value="">Entire course</option>
                                 {lessons.map((lesson) => (
@@ -405,7 +405,7 @@ export function CourseMaterialManager({
                     </div>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">
+                        <span className="text-sm text-white/80">
                             Material title
                         </span>
 
@@ -417,12 +417,12 @@ export function CourseMaterialManager({
                             disabled={isUploading}
                             onChange={(event) => setTitle(event.target.value)}
                             placeholder="Introduction video"
-                            className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                            className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                         />
                     </label>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">
+                        <span className="text-sm text-white/80">
                             Select file
                         </span>
 
@@ -442,7 +442,7 @@ export function CourseMaterialManager({
                                 setError("");
                                 setSuccess("");
                             }}
-                            className="block w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-gold-400 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-black"
+                            className="block w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-gold-400 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-black"
                         />
 
                         {file ? (
@@ -451,7 +451,7 @@ export function CourseMaterialManager({
                                     <p className="truncate text-sm text-white">
                                         {file.name}
                                     </p>
-                                    <p className="text-xs text-white/45">
+                                    <p className="text-xs text-white/65">
                                         {(file.size / 1024 / 1024).toFixed(2)} MB
                                     </p>
                                 </div>
@@ -472,18 +472,18 @@ export function CourseMaterialManager({
                                 </button>
                             </div>
                         ) : (
-                            <p className="text-xs text-white/40">
+                            <p className="text-xs text-white/60">
                                 No file selected.
                             </p>
                         )}
 
-                        <p className="text-xs text-white/40">
+                        <p className="text-xs text-white/60">
                             {type === "VIDEO"
                                 ? "Supported: MP4, MOV, WebM, M4V"
                                 : "Supported: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT"}
                         </p>
 
-                        <p className="text-xs text-white/40">
+                        <p className="text-xs text-white/60">
                             {type === "VIDEO"
                                 ? "Supported: MP4, MOV, WebM, M4V"
                                 : "Supported: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT"}
@@ -492,7 +492,7 @@ export function CourseMaterialManager({
 
                     {isUploading && (
                         <div className="space-y-2">
-                            <div className="flex justify-between text-xs text-white/60">
+                            <div className="flex justify-between text-xs text-white/70">
                                 <span>Uploading to Cloudinary...</span>
                                 <span>{progress}%</span>
                             </div>
@@ -531,13 +531,13 @@ export function CourseMaterialManager({
 
             <div className="space-y-5">
                 <div>
-                    <h3 className="mb-3 text-sm font-medium text-white/80">
+                    <h3 className="mb-3 text-sm font-medium text-white/90">
                         Course-level materials
                     </h3>
 
                     <div className="space-y-2">
                         {materials.filter((item) => !item.lessonId).length === 0 ? (
-                            <p className="text-sm text-white/40">
+                            <p className="text-sm text-white/60">
                                 No course-level materials uploaded.
                             </p>
                         ) : (
@@ -555,13 +555,13 @@ export function CourseMaterialManager({
 
                     return (
                         <div key={lesson.id}>
-                            <h3 className="mb-3 text-sm font-medium text-white/80">
+                            <h3 className="mb-3 text-sm font-medium text-white/90">
                                 Lesson {lesson.order}: {lesson.title}
                             </h3>
 
                             <div className="space-y-2">
                                 {lessonMaterials.length === 0 ? (
-                                    <p className="text-sm text-white/40">
+                                    <p className="text-sm text-white/60">
                                         No materials attached to this lesson.
                                     </p>
                                 ) : (

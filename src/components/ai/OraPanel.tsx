@@ -2,18 +2,28 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Send, Sparkles, X } from "lucide-react";
+import { Check, CalendarClock, Loader2, Megaphone, Send, Sparkles, UserCheck, X } from "lucide-react";
 import { brand } from "@/config/brand";
 import { cn } from "@/lib/utils";
 
-type Msg = { from: "me" | "ora"; text: string; actions?: { label: string; href: string }[] };
-const suggestions = ["Today's brief", "Who is late today?", "Pending leaves", "Latest company logs", "Training status"];
+type Proposal = { id: string; type: "leave_decision" | "assign_shift" | "announcement"; summary: string; params: Record<string, unknown> };
+type Step = { tool: string; label: string };
+type Msg = { from: "me" | "ora"; text: string; actions?: { label: string; href: string }[]; steps?: Step[]; proposals?: Proposal[] };
+type ProposalState = "idle" | "running" | "done" | "dismissed" | { error: string };
 
-/** Ora — the AI copilot drawer. Talks to POST /api/v1/ai/chat (same endpoint the mobile app will use). */
+const suggestions = ["Review pending leaves", "Fill tomorrow's open shifts", "Who is late today?", "Draft an announcement", "Today's brief"];
+const proposalIcon = { leave_decision: UserCheck, assign_shift: CalendarClock, announcement: Megaphone } as const;
+
+/**
+ * Ora: the agentic copilot drawer. Ora looks things up with tools (shown as "steps") and can
+ * prepare actions (approve leave, assign a shift, publish an announcement). Each prepared action
+ * is a card the user must confirm; nothing changes until they do.
+ */
 export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "ora", text: `Hi! I'm ${brand.assistant}, your operations copilot. Ask me about shifts, attendance, training or any branch.` }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ from: "ora", text: `Hi! I'm ${brand.assistant}, your operations copilot. I can look up shifts, attendance, leave and people, then prepare actions like approving leave or filling open shifts for you to confirm.` }]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [states, setStates] = useState<Record<string, ProposalState>>({});
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth" });
@@ -21,17 +31,14 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
 
   const ask = async (q: string) => {
     if (!q.trim() || busy) return;
-    const history = msgs.slice(-12).map((m) => ({
-      role: (m.from === "me" ? "user" : "assistant") as "user" | "assistant",
-      content: m.text,
-    }));
+    const history = msgs.slice(-12).map((m) => ({ role: (m.from === "me" ? "user" : "assistant") as "user" | "assistant", content: m.text }));
     setMsgs((m) => [...m, { from: "me", text: q }]);
     setText("");
     setBusy(true);
     try {
       const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q, history }) });
       const data = await r.json();
-      setMsgs((m) => [...m, r.ok ? { from: "ora", text: data.answer, actions: data.actions } : { from: "ora", text: data.error ?? "Something went wrong." }]);
+      setMsgs((m) => [...m, r.ok ? { from: "ora", text: data.answer, actions: data.actions, steps: data.steps, proposals: data.proposals } : { from: "ora", text: data.error ?? "Something went wrong." }]);
     } catch {
       setMsgs((m) => [...m, { from: "ora", text: "I couldn't reach the server. Please try again." }]);
     } finally {
@@ -39,11 +46,22 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
     }
   };
 
+  const confirm = async (p: Proposal) => {
+    setStates((s) => ({ ...s, [p.id]: "running" }));
+    try {
+      const r = await fetch("/api/v1/ai/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: p.type, params: p.params }) });
+      const data = await r.json().catch(() => ({}));
+      setStates((s) => ({ ...s, [p.id]: r.ok ? "done" : { error: data.error ?? "Could not complete this action." } }));
+    } catch {
+      setStates((s) => ({ ...s, [p.id]: { error: "Network error. Please try again." } }));
+    }
+  };
+
   return (
     <aside
       aria-hidden={!open}
       className={cn(
-        "glass fixed inset-y-3 right-3 z-50 !bg-navy-900/75 flex w-[min(400px,calc(100vw-24px))] flex-col rounded-[var(--radius-glass)] transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "glass fixed inset-y-2 right-2 z-50 flex w-[min(420px,calc(100vw-16px))] flex-col rounded-[var(--radius-glass)] transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:inset-y-3 sm:right-3",
         open ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-[110%] opacity-0",
       )}
     >
@@ -52,33 +70,73 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
           <span className="grid size-8 place-items-center rounded-full bg-gold-400 text-navy-900 shadow-[0_0_20px_rgba(251,174,68,0.6)]">
             <Sparkles size={16} />
           </span>
-          {brand.assistant} <span className="text-white/40">· AI Copilot</span>
+          {brand.assistant} <span className="text-white/60">· AI Agent</span>
         </div>
-        <button onClick={onClose} className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close copilot">
+        <button onClick={onClose} className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close copilot">
           <X size={18} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
         {msgs.map((m, i) => (
-          <div key={i} className={cn("max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm animate-reveal", m.from === "me" ? "ml-auto bg-gold-400 text-navy-900" : "glass-strong")}>
-            {m.text}
-            {m.actions?.length ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {m.actions.map((a) => (
-                  <Link key={a.href} href={a.href} onClick={onClose} className="rounded-full bg-gold-400 px-3 py-1 text-xs font-bold text-navy-900">
-                    {a.label}
-                  </Link>
+          <div key={i} className={cn("max-w-[92%] animate-reveal", m.from === "me" ? "ml-auto" : "")}>
+            {m.steps?.length ? (
+              <ul className="mb-1.5 flex flex-wrap gap-1.5" aria-label="What Ora checked">
+                {[...new Map(m.steps.map((s) => [s.label, s])).values()].map((s) => (
+                  <li key={s.label} className="glass-inset inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-white/80">
+                    <Check size={11} className="text-success" /> {s.label}
+                  </li>
                 ))}
-              </div>
+              </ul>
             ) : null}
+            <div className={cn("whitespace-pre-line rounded-2xl px-4 py-3 text-sm", m.from === "me" ? "bg-gold-400 text-navy-900" : "glass-strong")}>
+              {m.text}
+              {m.actions?.length ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {m.actions.map((a) => (
+                    <Link key={a.href} href={a.href} onClick={onClose} className="rounded-full bg-navy-700 px-3 py-1 text-xs font-bold text-silk transition hover:bg-navy-600">
+                      {a.label}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {m.proposals?.map((p) => {
+              const st = states[p.id] ?? "idle";
+              const Icon = proposalIcon[p.type];
+              return (
+                <div key={p.id} className="mt-2 rounded-2xl border border-gold-400/50 bg-gold-50/80 p-3 text-sm">
+                  <p className="flex items-start gap-2 font-medium text-navy-800">
+                    <Icon size={15} className="mt-0.5 shrink-0 text-gold-600" /> {p.summary}
+                  </p>
+                  {p.type === "announcement" && typeof p.params.body === "string" && <p className="mt-1.5 line-clamp-4 whitespace-pre-line text-xs text-navy-700/80">{p.params.body}</p>}
+                  {st === "idle" || st === "running" || (typeof st === "object") ? (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <button onClick={() => confirm(p)} disabled={st === "running"} className="inline-flex items-center gap-1.5 rounded-full bg-gold-400 px-3.5 py-1.5 text-xs font-bold text-navy-900 transition hover:bg-gold-300 disabled:opacity-60">
+                        {st === "running" ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Confirm
+                      </button>
+                      <button onClick={() => setStates((s) => ({ ...s, [p.id]: "dismissed" }))} disabled={st === "running"} className="rounded-full px-3 py-1.5 text-xs font-semibold text-navy-700/70 transition hover:bg-navy-700/10">
+                        Dismiss
+                      </button>
+                      {typeof st === "object" && <span className="text-xs font-medium text-red-300">{st.error}</span>}
+                    </div>
+                  ) : (
+                    <p className={cn("mt-2 text-xs font-semibold", st === "done" ? "text-emerald-300" : "text-navy-700/60")}>{st === "done" ? "Done. This has been applied." : "Dismissed. Nothing was changed."}</p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ))}
-        {busy && <div className="glass-strong w-24 rounded-2xl px-4 py-3 text-sm text-white/60">Thinking…</div>}
+        {busy && (
+          <div className="glass-strong flex w-fit items-center gap-2 rounded-2xl px-4 py-3 text-sm text-white/70">
+            <Loader2 size={14} className="animate-spin text-gold-600" /> Working on it…
+          </div>
+        )}
         <div ref={end} />
       </div>
-      <div className="flex flex-wrap gap-2 px-5 pb-3">
+      <div className="flex gap-2 overflow-x-auto px-4 pb-3 sm:flex-wrap sm:px-5 [&::-webkit-scrollbar]:hidden">
         {suggestions.map((s) => (
-          <button key={s} onClick={() => ask(s)} className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 transition hover:border-gold-400/60 hover:text-white">
+          <button key={s} onClick={() => ask(s)} disabled={busy} className="shrink-0 rounded-full border border-white/15 px-3 py-1 text-xs text-white/80 transition hover:border-gold-400/70 hover:text-white disabled:opacity-50">
             {s}
           </button>
         ))}
@@ -88,10 +146,10 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
           e.preventDefault();
           ask(text);
         }}
-        className="flex gap-2 border-t border-white/10 p-4"
+        className="flex gap-2 border-t border-white/10 p-3 sm:p-4"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Ask ${brand.assistant} anything…`} className="glass-inset flex-1 rounded-full px-4 py-2.5 text-sm outline-none placeholder:text-white/40 focus:border-gold-400/60" />
-        <button disabled={busy} className="grid size-10 place-items-center rounded-full bg-gold-400 text-navy-900 transition hover:bg-gold-300 disabled:opacity-50" aria-label="Send">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Ask ${brand.assistant} anything…`} className="border border-navy-700/25 bg-silk shadow-[inset_0_1px_2px_rgba(40,36,95,0.06)] min-w-0 flex-1 rounded-full px-4 py-2.5 text-sm outline-none placeholder:text-white/60 focus:border-gold-500" />
+        <button disabled={busy} className="grid size-10 shrink-0 place-items-center rounded-full bg-gold-400 text-navy-900 transition hover:bg-gold-300 disabled:opacity-50" aria-label="Send">
           <Send size={16} />
         </button>
       </form>

@@ -193,7 +193,7 @@ export function PeopleView({
         <Tabs tabs={tabs.map((t) => (t.id === "leave" ? { ...t, count: pending.length } : t))} value={tab} onChange={setTab} />
         {canManageEmployees && (
           <div className="flex gap-2">
-            <Button variant="glass" className="!bg-white !text-navy-900" onClick={() => setAdding(true)}>
+            <Button variant="glass" className="!bg-silk !text-navy-900" onClick={() => setAdding(true)}>
               <UserPlus size={15} /> Add employee
             </Button>
           </div>
@@ -205,7 +205,7 @@ export function PeopleView({
           <GlassCard className="col-span-12 xl:col-span-8" delay={80} bodyClassName="space-y-3">
             <div className="flex flex-wrap gap-2">
               <label className="relative min-w-[200px] flex-1">
-                <Search size={15} className="absolute left-3.5 top-3 text-white/40" />
+                <Search size={15} className="absolute left-3.5 top-3 text-white/60" />
                 <Input aria-label="Search people" placeholder="Search name, role, phone…" value={q} onChange={(e) => setQ(e.target.value)} className="!pl-10" />
               </label>
               <Select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="!w-40">
@@ -218,7 +218,7 @@ export function PeopleView({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-white/45">
+                  <tr className="text-left text-xs text-white/65">
                     {["Name", "Job title", "Branch", "Department", "Joined", "Status"].map((h) => <th key={h} className="px-3 pb-2 font-medium">{h}</th>)}
                   </tr>
                 </thead>
@@ -232,13 +232,13 @@ export function PeopleView({
                       <td className="px-3 py-2.5">
                         <span className="flex items-center gap-2.5">
                           <Avatar name={p.name} size={30} />
-                          <span className="leading-tight"><b className="block">{p.name}</b><span className="text-xs text-white/45">{p.phone}</span></span>
+                          <span className="leading-tight"><b className="block">{p.name}</b><span className="text-xs text-white/65">{p.phone}</span></span>
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-white/75">{p.jobTitle}</td>
-                      <td className="px-3 py-2.5 text-white/75">{p.branch}</td>
-                      <td className="px-3 py-2.5 text-white/75">{p.department}</td>
-                      <td className="px-3 py-2.5 tabular-nums text-white/60">{new Date(p.joined).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</td>
+                      <td className="px-3 py-2.5 text-white/90">{p.jobTitle}</td>
+                      <td className="px-3 py-2.5 text-white/90">{p.branch}</td>
+                      <td className="px-3 py-2.5 text-white/90">{p.department}</td>
+                      <td className="px-3 py-2.5 tabular-nums text-white/70">{new Date(p.joined).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</td>
                       <td className="px-3 py-2.5"><Badge tone={statusTone[p.status]}>{p.status}</Badge></td>
                     </tr>
                   ))}
@@ -246,7 +246,7 @@ export function PeopleView({
               </table>
               {filtered.length === 0 && <Empty text="No one matches these filters." />}
             </div>
-            <p className="text-xs text-white/45">Showing {filtered.length} of {people.length}</p>
+            <p className="text-xs text-white/65">Showing {filtered.length} of {people.length}</p>
           </GlassCard>
 
           {selected && (
@@ -255,7 +255,7 @@ export function PeopleView({
                 <Avatar name={selected.name} size={56} />
                 <div>
                   <h3 className="text-lg font-semibold">{selected.name}</h3>
-                  <p className="text-xs text-white/55">{selected.jobTitle} · {selected.branch}</p>
+                  <p className="text-xs text-white/70">{selected.jobTitle} · {selected.branch}</p>
                 </div>
               </div>
               {/* <Tabs tabs={profileTabs} value={ptab} onChange={setPtab} /> */}
@@ -314,10 +314,10 @@ export function PeopleView({
                         }
                       />
                       <Info label="EOBI (employee 1%)" value="Calculated on payroll run" />
-                      <p className="text-xs text-white/45">Payroll &amp; compliance engine (EOBI, PESSI/SESSI, WHT) arrives in phase 3.</p>
+                      <p className="text-xs text-white/65">Payroll &amp; compliance engine (EOBI, PESSI/SESSI, WHT) arrives in phase 3.</p>
                     </>
                   ) : (
-                    <p className="text-white/60">Only admins can see pay.</p>
+                    <p className="text-white/70">Only admins can see pay.</p>
                   )}
                 </div>
               )}
@@ -347,7 +347,7 @@ export function PeopleView({
                 <Avatar name={l.employee} size={34} />
                 <div className="min-w-[180px] flex-1">
                   <b className="text-sm">{l.employee}</b>
-                  <p className="text-xs text-white/55">{l.type} · {l.from} → {l.to} · {l.days} day{l.days > 1 ? "s" : ""} · {l.reason}</p>
+                  <p className="text-xs text-white/70">{l.type} · {l.from} → {l.to} · {l.days} day{l.days > 1 ? "s" : ""} · {l.reason}</p>
                 </div>
                 {/* {l.status === "Pending" ? (
                   <div className="flex gap-2">
@@ -468,7 +468,7 @@ export function PeopleView({
 function Info({ label, value, wide }: { label: string; value: React.ReactNode; wide?: boolean }) {
   return (
     <div className={cn("glass-inset rounded-xl p-2.5", wide && "col-span-2")}>
-      <div className="text-[11px] text-white/45">{label}</div>
+      <div className="text-[11px] text-white/65">{label}</div>
       <div className="mt-0.5 truncate font-medium">{value}</div>
     </div>
   );
@@ -479,9 +479,9 @@ function DocList({ docs }: { docs: Person["documents"] }) {
     <ul className="space-y-2 text-sm">
       {docs.map((d) => (
         <li key={d.name} className="glass-inset flex items-center gap-2 rounded-xl p-2.5">
-          {d.status === "ok" ? <CheckCircle2 size={16} className="text-emerald-300" /> : d.status === "expiring" ? <FileWarning size={16} className="text-gold-300" /> : <FileX2 size={16} className="text-red-300" />}
+          {d.status === "ok" ? <CheckCircle2 size={16} className="text-emerald-300" /> : d.status === "expiring" ? <FileWarning size={16} className="text-gold-700" /> : <FileX2 size={16} className="text-red-300" />}
           <span className="flex-1">{d.name}</span>
-          <span className="text-xs text-white/50">{d.note ?? (d.status === "missing" ? "Missing" : "On file")}</span>
+          <span className="text-xs text-white/65">{d.note ?? (d.status === "missing" ? "Missing" : "On file")}</span>
         </li>
       ))}
     </ul>
@@ -1206,7 +1206,7 @@ function JobDescriptionPanel({
   }
 
   if (loading) {
-    return <p className="text-sm text-white/50">Loading job description...</p>;
+    return <p className="text-sm text-white/65">Loading job description...</p>;
   }
 
   if (error) {
@@ -1224,7 +1224,7 @@ function JobDescriptionPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="font-semibold">Job description</h4>
-          <p className="text-xs text-white/45">{employeeName}</p>
+          <p className="text-xs text-white/65">{employeeName}</p>
         </div>
 
         {jobDescription && (
@@ -1330,14 +1330,14 @@ function JobDescriptionPanel({
           ].map(([label, value]) =>
             value ? (
               <div key={label} className="glass-inset rounded-xl p-3">
-                <p className="mb-1 text-xs font-medium text-white/50">{label}</p>
-                <p className="whitespace-pre-wrap text-white/85">{value}</p>
+                <p className="mb-1 text-xs font-medium text-white/65">{label}</p>
+                <p className="whitespace-pre-wrap text-white/90">{value}</p>
               </div>
             ) : null,
           )}
 
           {jobDescription.status === "PUBLISHED" && jobDescription.publishedAt && (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-white/60">
               Published {new Date(jobDescription.publishedAt).toLocaleDateString()}
             </p>
           )}
@@ -1372,7 +1372,7 @@ function JobDescriptionPanel({
           )}
 
           {jobDescription.status === "ARCHIVED" && (
-            <p className="text-xs text-white/45">
+            <p className="text-xs text-white/65">
               This job description is archived and read-only.
             </p>
           )}

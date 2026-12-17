@@ -1,0 +1,72 @@
+import "server-only";
+import { db } from "@/server/db";
+import type { Session } from "@/server/auth/session";
+import { scopeLocationIds } from "@/server/auth/scope";
+
+export type AppNotification = {
+  id: string;
+  level: "high" | "medium" | "info";
+  title: string;
+  detail: string;
+  href: string;
+  /** When the underlying event happened. The bell compares this with the user's "last seen" time. */
+  createdAt: string;
+};
+
+const HOUR = 3_600_000;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const when = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Karachi", weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Start of today in Pakistan time (UTC+5). */
+function startOfTodayPkt() {
+  const offset = 5 * HOUR;
+  return new Date(Math.floor((Date.now() + offset) / (24 * HOUR)) * 24 * HOUR - offset);
+}
+
+/**
+ * Notifications are computed from live data, scoped by role:
+ * - owner/admin/manager: leave waiting, open shifts, late arrivals (managers: their branches only), biometric failures (owner/admin)
+ * - employees: their leave decisions, upcoming shift, announcements to acknowledge, courses due
+ * - everyone: new announcements
+ * Nothing is stored, so they can never go stale or leak across companies.
+ */
+export async function getNotifications(session: Session): Promise<AppNotification[]> {
+  const { companyId, role, employeeId } = session;
+  const now = new Date();
+  const out: AppNotification[] = [];
+
+  if (role !== "EMPLOYEE") {
+    const ids = await scopeLocationIds(session);
+    const inScope = ids === null ? {} : { locationId: { in: ids } };
+    const [leaves, openShifts, late, failed] = await Promise.all([
+      db.leaveRequest.findMany({ where: { companyId, status: "PENDING", employee: inScope }, select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 50 }),
+      db.shift.findMany({ where: { companyId, employeeId: null, status: { not: "CANCELLED" }, startsAt: { gte: now, lt: new Date(now.getTime() + 48 * HOUR) }, ...inScope }, select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 50 }),
+      db.attendance.findMany({ where: { companyId, clockIn: { gte: startOfTodayPkt() }, minutesLate: { gt: 0 }, employee: inScope }, select: { clockIn: true }, orderBy: { clockIn: "desc" }, take: 100 }),
+      role === "MANAGER" ? Promise.resolve([]) : db.biometricPunch.findMany({ where: { companyId, status: "FAILED", receivedAt: { gte: new Date(now.getTime() - 24 * HOUR) } }, select: { receivedAt: true }, orderBy: { receivedAt: "desc" }, take: 50 }),
+    ]);
+    if (leaves.length) out.push({ id: "leaves-pending", level: "medium", title: `${plural(leaves.length, "leave request")} waiting`, detail: "Review and approve or reject.", href: "/people", createdAt: leaves[0].createdAt.toISOString() });
+    if (openShifts.length) out.push({ id: "shifts-open", level: "high", title: `${plural(openShifts.length, "open shift")} in the next 48 hours`, detail: "Nobody is assigned yet. Ask Ora to fill them.", href: "/shifts", createdAt: openShifts[0].createdAt.toISOString() });
+    if (late.length) out.push({ id: "late-today", level: "info", title: `${plural(late.length, "late arrival")} today`, detail: "See who clocked in late.", href: "/shifts", createdAt: late[0].clockIn.toISOString() });
+    if (failed.length) out.push({ id: "biometric-failed", level: "high", title: `${plural(failed.length, "biometric punch")} failed`, detail: "Check device mappings in Settings.", href: "/settings", createdAt: failed[0].receivedAt.toISOString() });
+  } else if (employeeId) {
+    const me = await db.employee.findFirst({ where: { id: employeeId, companyId }, select: { locationId: true } });
+    const [decisions, nextShift, toAck, courses] = await Promise.all([
+      db.leaveRequest.findMany({ where: { companyId, employeeId, status: { not: "PENDING" }, createdAt: { gte: new Date(now.getTime() - 30 * 24 * HOUR) } }, select: { id: true, type: true, status: true, startDate: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 3 }),
+      db.shift.findFirst({ where: { companyId, employeeId, status: { not: "CANCELLED" }, startsAt: { gte: now, lt: new Date(now.getTime() + 24 * HOUR) } }, select: { id: true, startsAt: true, createdAt: true, location: { select: { name: true } } }, orderBy: { startsAt: "asc" } }),
+      db.post.findMany({ where: { companyId, mustAck: true, OR: [{ locationId: null }, ...(me?.locationId ? [{ locationId: me.locationId }] : [])], reads: { none: { employeeId, acknowledgedAt: { not: null } } } }, select: { id: true, title: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 5 }),
+      db.enrollment.findMany({ where: { companyId, employeeId, completedAt: null, dueDate: { gte: now, lt: new Date(now.getTime() + 7 * 24 * HOUR) }, course: { status: "PUBLISHED" } }, select: { id: true, dueDate: true, course: { select: { title: true } } }, orderBy: { dueDate: "asc" }, take: 3 }),
+    ]);
+    for (const l of decisions) out.push({ id: `leave-${l.id}`, level: l.status === "APPROVED" ? "info" : "medium", title: `Your ${l.type.toLowerCase()} leave was ${l.status.toLowerCase()}`, detail: `Starting ${l.startDate.toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short" })}.`, href: "/people", createdAt: l.createdAt.toISOString() });
+    if (nextShift) out.push({ id: `shift-${nextShift.id}`, level: "info", title: "You have a shift coming up", detail: `${when(nextShift.startsAt)} at ${nextShift.location.name}.`, href: "/shifts", createdAt: nextShift.createdAt.toISOString() });
+    for (const p of toAck) out.push({ id: `ack-${p.id}`, level: "medium", title: "Please acknowledge an announcement", detail: p.title, href: "/connect", createdAt: p.createdAt.toISOString() });
+    for (const c of courses) out.push({ id: `course-${c.id}`, level: "medium", title: "A course is due soon", detail: `${c.course.title}, due ${c.dueDate ? c.dueDate.toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short" }) : "soon"}.`, href: "/academy", createdAt: now.toISOString() });
+  }
+
+  // Everyone: latest announcements (last 3 days) the user can see.
+  const loc = role === "EMPLOYEE" ? (await db.employee.findFirst({ where: { id: employeeId ?? "", companyId }, select: { locationId: true } }))?.locationId ?? null : undefined;
+  const scope = role === "EMPLOYEE" ? { OR: [{ locationId: null }, ...(loc ? [{ locationId: loc }] : [])] } : {};
+  const posts = await db.post.findMany({ where: { companyId, createdAt: { gte: new Date(now.getTime() - 3 * 24 * HOUR) }, ...scope }, select: { id: true, title: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 3 });
+  for (const p of posts) if (!out.some((n) => n.id === `ack-${p.id}`)) out.push({ id: `post-${p.id}`, level: "info", title: "New announcement", detail: p.title, href: "/connect", createdAt: p.createdAt.toISOString() });
+
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15);
+}

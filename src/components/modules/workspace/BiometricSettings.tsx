@@ -92,7 +92,7 @@ type UnmappedPin = {
 };
 
 const inputClass =
-    "w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400/50";
+    "w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400/50";
 
 const buttonClass =
     "rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50";
@@ -462,14 +462,14 @@ export function BiometricSettings({
 
     if (!canManage) {
         return (
-            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/60">
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/70">
                 Only company owners and admins can manage biometric integrations.
             </div>
         );
     }
 
     if (loading) {
-        return <p className="text-sm text-white/50">Loading biometric settings...</p>;
+        return <p className="text-sm text-white/65">Loading biometric settings...</p>;
     }
 
     const selectedDevice = devices.find(
@@ -480,7 +480,7 @@ export function BiometricSettings({
         <div className="space-y-5">
             <div>
                 <h3 className="text-lg font-semibold text-white">Biometric integration</h3>
-                <p className="mt-1 text-sm text-white/50">
+                <p className="mt-1 text-sm text-white/65">
                     Manage attendance devices, local agents and employee PIN mappings.
                 </p>
             </div>
@@ -534,7 +534,7 @@ export function BiometricSettings({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h4 className="font-semibold text-white">Attendance devices</h4>
-                        <p className="text-xs text-white/45">
+                        <p className="text-xs text-white/65">
                             {devices.length} configured device(s)
                         </p>
                     </div>
@@ -549,7 +549,7 @@ export function BiometricSettings({
 
                 {showDeviceForm && (
                     <form onSubmit={createDevice} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Device name *
                             <input
                                 required
@@ -560,7 +560,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Vendor
                             <input
                                 className={inputClass}
@@ -569,7 +569,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Model
                             <input
                                 className={inputClass}
@@ -579,7 +579,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Serial number
                             <input
                                 className={inputClass}
@@ -588,7 +588,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Connection type *
                             <select
                                 className={inputClass}
@@ -607,7 +607,7 @@ export function BiometricSettings({
                             </select>
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Branch
                             <select
                                 className={inputClass}
@@ -622,7 +622,7 @@ export function BiometricSettings({
                         </label>
 
                         {deviceForm.connectionType === "LOCAL_AGENT" && (
-                            <label className="space-y-1 text-xs text-white/60">
+                            <label className="space-y-1 text-xs text-white/70">
                                 Agent
                                 <select
                                     className={inputClass}
@@ -637,7 +637,7 @@ export function BiometricSettings({
                             </label>
                         )}
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Device IP address
                             <input
                                 className={inputClass}
@@ -647,7 +647,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Port
                             <input
                                 type="number"
@@ -675,7 +675,7 @@ export function BiometricSettings({
                 )}
 
                 {devices.length === 0 ? (
-                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                         No biometric devices configured yet.
                     </p>
                 ) : (
@@ -686,7 +686,7 @@ export function BiometricSettings({
                                     <p className="font-medium text-white">{device.name}</p>
 
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <code className="rounded-md bg-black/30 px-2 py-1 text-xs text-cyan-200">
+                                        <code className="rounded-md bg-white/5 px-2 py-1 text-xs text-cyan-200">
                                             {device.id}
                                         </code>
                                         <button
@@ -699,17 +699,17 @@ export function BiometricSettings({
                                         </button>
                                     </div>
 
-                                    <p className="mt-1 text-xs text-white/45">
+                                    <p className="mt-1 text-xs text-white/65">
                                         {device.vendor} {device.deviceModel ?? ""}
                                         {" · "}{device.connectionType.replace("_", " ")}
                                         {device.location ? ` · ${device.location.name}` : ""}
                                     </p>
-                                    <p className="mt-1 text-xs text-white/40">
+                                    <p className="mt-1 text-xs text-white/60">
                                         {device.agent?.name ?? "No agent"}
                                         {" · "}{device._count.mappings} mapping(s)
                                         {" · "}{device._count.punches} punch(es)
                                     </p>
-                                    <p className="mt-1 text-xs text-white/40">
+                                    <p className="mt-1 text-xs text-white/60">
                                         Last seen: {dateLabel(device.lastSeenAt)}
                                     </p>
                                 </div>
@@ -736,7 +736,7 @@ export function BiometricSettings({
                                         </select>
                                     )}
 
-                                    <span className={`rounded-full px-2 py-1 text-xs ${device.status === "ACTIVE" ? "bg-emerald-400/10 text-emerald-200" : "bg-white/10 text-white/50"}`}>
+                                    <span className={`rounded-full px-2 py-1 text-xs ${device.status === "ACTIVE" ? "bg-emerald-400/10 text-emerald-200" : "bg-white/10 text-white/65"}`}>
                                         {device.status}
                                     </span>
 
@@ -760,7 +760,7 @@ export function BiometricSettings({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h4 className="font-semibold text-white">Local agents</h4>
-                        <p className="text-xs text-white/45">
+                        <p className="text-xs text-white/65">
                             {agents.length} registered agent(s)
                         </p>
                     </div>
@@ -775,7 +775,7 @@ export function BiometricSettings({
 
                 {showAgentForm && (
                     <form onSubmit={createAgent} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Agent name *
                             <input
                                 required
@@ -786,7 +786,7 @@ export function BiometricSettings({
                             />
                         </label>
 
-                        <label className="space-y-1 text-xs text-white/60">
+                        <label className="space-y-1 text-xs text-white/70">
                             Agent version
                             <input
                                 className={inputClass}
@@ -803,7 +803,7 @@ export function BiometricSettings({
                 )}
 
                 {agents.length === 0 ? (
-                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                         No agents registered yet.
                     </p>
                 ) : (
@@ -812,12 +812,12 @@ export function BiometricSettings({
                             <div key={agent.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
                                 <div>
                                     <p className="font-medium text-white">{agent.name}</p>
-                                    <p className="mt-1 text-xs text-white/45">
+                                    <p className="mt-1 text-xs text-white/65">
                                         Version {agent.version ?? "Unknown"}
                                         {" · "}{agent._count.devices} device(s)
                                         {" · "}{agent._count.punches} punch(es)
                                     </p>
-                                    <p className="mt-1 text-xs text-white/40">
+                                    <p className="mt-1 text-xs text-white/60">
                                         Last seen: {dateLabel(agent.lastSeenAt)}
                                     </p>
                                 </div>
@@ -846,12 +846,12 @@ export function BiometricSettings({
             <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
                 <div>
                     <h4 className="font-semibold text-white">Employee PIN mappings</h4>
-                    <p className="mt-1 text-xs text-white/45">
+                    <p className="mt-1 text-xs text-white/65">
                         Match the PIN enrolled on a physical device to an Opsora employee.
                     </p>
                 </div>
 
-                <label className="block space-y-1 text-xs text-white/60">
+                <label className="block space-y-1 text-xs text-white/70">
                     Select device
                     <select
                         className={inputClass}
@@ -868,7 +868,7 @@ export function BiometricSettings({
                 {selectedDevice && (
                     <>
                         <form id="biometric-mapping-form" onSubmit={createMapping} className="grid gap-3 rounded-xl border border-white/10 p-4 md:grid-cols-2">
-                            <label className="space-y-1 text-xs text-white/60">
+                            <label className="space-y-1 text-xs text-white/70">
                                 Device PIN *
                                 <input
                                     required
@@ -879,7 +879,7 @@ export function BiometricSettings({
                                 />
                             </label>
 
-                            <label className="space-y-1 text-xs text-white/60">
+                            <label className="space-y-1 text-xs text-white/70">
                                 Employee *
                                 <select
                                     required
@@ -906,7 +906,7 @@ export function BiometricSettings({
                         </form>
 
                         {mappings.length === 0 ? (
-                            <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                            <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                                 No employee PIN mappings for this device.
                             </p>
                         ) : (
@@ -917,7 +917,7 @@ export function BiometricSettings({
                                             <p className="font-medium text-white">
                                                 PIN {mapping.pin}
                                             </p>
-                                            <p className="mt-1 text-xs text-white/50">
+                                            <p className="mt-1 text-xs text-white/65">
                                                 {mapping.employee.firstName} {mapping.employee.lastName}
                                                 {mapping.employee.jobTitle ? ` · ${mapping.employee.jobTitle}` : ""}
                                             </p>
@@ -942,7 +942,7 @@ export function BiometricSettings({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h4 className="font-semibold text-white">Unmapped device PINs</h4>
-                        <p className="mt-1 text-xs text-white/45">
+                        <p className="mt-1 text-xs text-white/65">
                             Pending punches waiting for an employee PIN mapping.
                         </p>
                     </div>
@@ -953,7 +953,7 @@ export function BiometricSettings({
                 </div>
 
                 {unmappedPins.length === 0 ? (
-                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                         No unmapped PINs. All pending punches have an employee mapping.
                     </p>
                 ) : (
@@ -970,10 +970,10 @@ export function BiometricSettings({
                                     <p className="mt-1 text-xs text-amber-200">
                                         {item.pendingCount} pending {item.pendingCount === 1 ? "punch" : "punches"}
                                     </p>
-                                    <p className="mt-1 text-xs text-white/40">
+                                    <p className="mt-1 text-xs text-white/60">
                                         First: {dateLabel(item.firstPunchAt)}
                                     </p>
-                                    <p className="text-xs text-white/40">
+                                    <p className="text-xs text-white/60">
                                         Latest: {dateLabel(item.lastPunchAt)}
                                     </p>
                                 </div>
@@ -1003,7 +1003,7 @@ export function BiometricSettings({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h4 className="font-semibold text-white">Punch history</h4>
-                        <p className="mt-1 text-xs text-white/45">
+                        <p className="mt-1 text-xs text-white/65">
                             Recent attendance events received from this biometric device.
                         </p>
                     </div>
@@ -1019,15 +1019,15 @@ export function BiometricSettings({
                 </div>
 
                 {!selectedDeviceId ? (
-                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                         Select a device to view its punch history.
                     </p>
                 ) : punchesLoading && punches.length === 0 ? (
-                    <p className="p-4 text-sm text-white/45">
+                    <p className="p-4 text-sm text-white/65">
                         Loading punch history...
                     </p>
                 ) : punches.length === 0 ? (
-                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/45">
+                    <p className="rounded-xl bg-white/[0.03] p-4 text-sm text-white/65">
                         No biometric punches received from this device yet.
                     </p>
                 ) : (
@@ -1035,7 +1035,7 @@ export function BiometricSettings({
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[700px] text-left text-sm">
                                 <thead>
-                                    <tr className="border-b border-white/10 text-xs text-white/45">
+                                    <tr className="border-b border-white/10 text-xs text-white/65">
                                         <th className="px-3 py-3">Employee</th>
                                         <th className="px-3 py-3">PIN</th>
                                         <th className="px-3 py-3">Punch time</th>
@@ -1053,7 +1053,7 @@ export function BiometricSettings({
                                                         <p className="font-medium text-white">
                                                             {punch.employee.firstName} {punch.employee.lastName}
                                                         </p>
-                                                        <p className="text-xs text-white/40">
+                                                        <p className="text-xs text-white/60">
                                                             {punch.employee.jobTitle ?? "Employee"}
                                                         </p>
                                                     </>
@@ -1064,15 +1064,15 @@ export function BiometricSettings({
                                                 )}
                                             </td>
 
-                                            <td className="px-3 py-3 text-white/70">
+                                            <td className="px-3 py-3 text-white/80">
                                                 {punch.pin}
                                             </td>
 
-                                            <td className="px-3 py-3 text-white/70">
+                                            <td className="px-3 py-3 text-white/80">
                                                 {new Date(punch.occurredAt).toLocaleString()}
                                             </td>
 
-                                            <td className="px-3 py-3 text-white/50">
+                                            <td className="px-3 py-3 text-white/65">
                                                 {new Date(punch.receivedAt).toLocaleString()}
                                             </td>
 
@@ -1083,7 +1083,7 @@ export function BiometricSettings({
                                                         : punch.status === "FAILED"
                                                             ? "bg-red-400/10 text-red-200"
                                                             : punch.status === "IGNORED"
-                                                                ? "bg-white/10 text-white/60"
+                                                                ? "bg-white/10 text-white/70"
                                                                 : "bg-amber-400/10 text-amber-200"
                                                         }`}
                                                 >
@@ -1115,7 +1115,7 @@ export function BiometricSettings({
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <p className="text-xs text-white/45">
+                            <p className="text-xs text-white/65">
                                 Page {punchesPage} of {punchesTotalPages}
                             </p>
 

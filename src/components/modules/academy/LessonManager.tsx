@@ -141,7 +141,7 @@ export function LessonManager({
     return (
         <GlassCard title="Lesson management" icon={<Plus size={15} />}>
             {!isDraft && (
-                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-200">
+                <p className="mb-4 rounded-xl border border-gold-400/20 bg-gold-400/10 p-3 text-sm text-gold-700">
                     Only draft courses can be modified. Change the course status to
                     DRAFT before editing lessons.
                 </p>
@@ -154,7 +154,7 @@ export function LessonManager({
                     </h3>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">Lesson title</span>
+                        <span className="text-sm text-white/80">Lesson title</span>
                         <input
                             required
                             minLength={2}
@@ -164,12 +164,12 @@ export function LessonManager({
                                 setForm((current) => ({ ...current, title: e.target.value }))
                             }
                             placeholder="Introduction to the course"
-                            className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                            className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                         />
                     </label>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">Lesson content</span>
+                        <span className="text-sm text-white/80">Lesson content</span>
                         <textarea
                             required
                             minLength={1}
@@ -180,13 +180,13 @@ export function LessonManager({
                                 setForm((current) => ({ ...current, content: e.target.value }))
                             }
                             placeholder="Write the lesson content..."
-                            className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                            className="w-full resize-y rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                         />
                     </label>
 
                     <div className="grid gap-4 sm:grid-cols-2">
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">Duration (minutes)</span>
+                            <span className="text-sm text-white/80">Duration (minutes)</span>
                             <input
                                 type="number"
                                 min={0}
@@ -199,12 +199,12 @@ export function LessonManager({
                                         durationMinutes: e.target.value,
                                     }))
                                 }
-                                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                             />
                         </label>
 
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">
+                            <span className="text-sm text-white/80">
                                 Display order {editingId ? "" : "(optional)"}
                             </span>
                             <input
@@ -216,7 +216,7 @@ export function LessonManager({
                                     setForm((current) => ({ ...current, order: e.target.value }))
                                 }
                                 placeholder="Automatically assigned"
-                                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none focus:border-gold-500"
                             />
                         </label>
                     </div>
@@ -254,7 +254,7 @@ export function LessonManager({
 
             <div className="space-y-3">
                 {lessons.length === 0 ? (
-                    <p className="py-5 text-sm text-white/50">
+                    <p className="py-5 text-sm text-white/65">
                         No lessons added yet.
                     </p>
                 ) : (
@@ -270,11 +270,11 @@ export function LessonManager({
                                     <h4 className="font-medium">
                                         {lesson.order}. {lesson.title}
                                     </h4>
-                                    <p className="mt-1 text-xs text-white/50">
+                                    <p className="mt-1 text-xs text-white/65">
                                         {lesson.durationMinutes} minutes ·{" "}
                                         {lesson.materials.length} materials
                                     </p>
-                                    <p className="mt-2 line-clamp-2 text-sm text-white/45">
+                                    <p className="mt-2 line-clamp-2 text-sm text-white/65">
                                         {lesson.content}
                                     </p>
                                 </div>
@@ -283,7 +283,7 @@ export function LessonManager({
                                     <button
                                         type="button"
                                         onClick={() => editLesson(lesson)}
-                                        className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/70 hover:border-gold-400/40 hover:text-gold-200"
+                                        className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 hover:border-gold-400/40 hover:text-gold-700"
                                     >
                                         <Pencil size={14} /> Edit
                                     </button>

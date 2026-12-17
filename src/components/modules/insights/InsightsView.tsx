@@ -114,14 +114,14 @@ export function InsightsView({ data }: { data: DashboardData }) {
         }}
         className="glass flex items-center gap-3 rounded-full !border-gold-400/50 p-1.5 pl-5 animate-reveal"
       >
-        <Sparkles size={18} className="shrink-0 text-gold-300" />
+        <Sparkles size={18} className="shrink-0 text-gold-700" />
 
         <input
           value={q}
           onChange={(event) => setQ(event.target.value)}
           aria-label="Ask a question about your data"
           placeholder="Ask Ora about attendance, shifts, training or branches..."
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-white/40"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-white/60"
         />
 
         <Button variant="gold" disabled={busy}>
@@ -131,7 +131,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
 
       {answer && (
         <div className="glass-strong whitespace-pre-line rounded-3xl p-4 text-sm animate-reveal">
-          <span className="mr-2 font-semibold text-gold-300">Ora:</span>
+          <span className="mr-2 font-semibold text-gold-700">Ora:</span>
           {answer}
         </div>
       )}
@@ -215,7 +215,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
                 })}
             </ol>
           ) : (
-            <p className="py-6 text-center text-sm text-white/45">
+            <p className="py-6 text-center text-sm text-white/65">
               No branch employee data available.
             </p>
           )}
@@ -231,7 +231,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
             {data.coverage.map((point, index) => (
               <div key={`${point.label}-${index}`}>
                 <div className="mb-1 flex justify-between text-xs">
-                  <span className="text-white/65">{point.label}</span>
+                  <span className="text-white/80">{point.label}</span>
                   <span className="tabular-nums">{point.value}%</span>
                 </div>
 
@@ -253,13 +253,13 @@ export function InsightsView({ data }: { data: DashboardData }) {
           icon={<Sparkles size={15} />}
         >
           {data.brief.length > 0 ? (
-            <ul className="space-y-3 text-sm text-white/75">
+            <ul className="space-y-3 text-sm text-white/90">
               {data.brief.map((item, index) => (
                 <li key={index}>• {item}</li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-white/45">
+            <p className="text-sm text-white/65">
               No operational summary is available.
             </p>
           )}
@@ -274,7 +274,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-white/45">
+                  <tr className="text-left text-xs text-white/65">
                     {[
                       "Time",
                       "Employee",
@@ -304,10 +304,10 @@ export function InsightsView({ data }: { data: DashboardData }) {
                       <td className="px-3 py-3 font-medium">
                         {record.employee}
                       </td>
-                      <td className="px-3 py-3 text-white/65">
+                      <td className="px-3 py-3 text-white/80">
                         {record.branch}
                       </td>
-                      <td className="px-3 py-3 text-white/70">
+                      <td className="px-3 py-3 text-white/80">
                         {record.action}
                       </td>
                       <td className="px-3 py-3">
@@ -325,7 +325,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
               </table>
             </div>
           ) : (
-            <p className="py-6 text-center text-sm text-white/45">
+            <p className="py-6 text-center text-sm text-white/65">
               No clock-ins recorded today.
             </p>
           )}

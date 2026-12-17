@@ -299,7 +299,7 @@ export function ConnectView({ posts, locations, role }: Props) {
                   ))}
                 </Select>
 
-                <label className="flex items-center gap-2 text-white/70">
+                <label className="flex items-center gap-2 text-white/80">
                   <input
                     type="checkbox"
                     className="accent-[#FBAE44]"
@@ -316,7 +316,7 @@ export function ConnectView({ posts, locations, role }: Props) {
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="!bg-white !text-navy-900"
+                  className="!bg-silk !text-navy-900"
                 >
                   <Send size={14} />
                   {saving ? "Publishing…" : "Publish"}
@@ -329,9 +329,9 @@ export function ConnectView({ posts, locations, role }: Props) {
         {posts.length === 0 ? (
           <GlassCard>
             <div className="py-8 text-center">
-              <Megaphone className="mx-auto mb-3 text-white/40" size={28} />
+              <Megaphone className="mx-auto mb-3 text-white/60" size={28} />
               <h3 className="font-semibold">No announcements yet</h3>
-              <p className="mt-1 text-sm text-white/50">
+              <p className="mt-1 text-sm text-white/65">
                 Company announcements will appear here.
               </p>
             </div>
@@ -376,7 +376,7 @@ export function ConnectView({ posts, locations, role }: Props) {
 
                   <div>
                     <h3 className="font-semibold">{post.title}</h3>
-                    <p className="text-xs text-white/50">
+                    <p className="text-xs text-white/65">
                       {authorName}
                       {post.author?.jobTitle
                         ? ` · ${post.author.jobTitle}`
@@ -387,13 +387,13 @@ export function ConnectView({ posts, locations, role }: Props) {
                   </div>
                 </div>
 
-                <p className="whitespace-pre-line text-sm leading-relaxed text-white/80">
+                <p className="whitespace-pre-line text-sm leading-relaxed text-white/90">
                   {post.body}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3">
                   {role !== "EMPLOYEE" && post._count && (
-                    <div className="flex-1 text-xs text-white/55">
+                    <div className="flex-1 text-xs text-white/70">
                       {post._count.reads} reads · {post._count.comments} comments
                     </div>
                   )}
@@ -446,7 +446,7 @@ export function ConnectView({ posts, locations, role }: Props) {
                     </h4>
 
                     {analyticsLoading === post.id ? (
-                      <p className="text-sm text-white/50">
+                      <p className="text-sm text-white/65">
                         Loading analytics...
                       </p>
                     ) : analyticsErrors[post.id] ? (
@@ -457,28 +457,28 @@ export function ConnectView({ posts, locations, role }: Props) {
                       <>
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                           <div className="rounded-lg bg-white/[0.04] p-3">
-                            <p className="text-xs text-white/45">Audience</p>
+                            <p className="text-xs text-white/65">Audience</p>
                             <p className="mt-1 text-xl font-semibold">
                               {analytics[post.id].audience}
                             </p>
                           </div>
 
                           <div className="rounded-lg bg-white/[0.04] p-3">
-                            <p className="text-xs text-white/45">Reads</p>
+                            <p className="text-xs text-white/65">Reads</p>
                             <p className="mt-1 text-xl font-semibold">
                               {analytics[post.id].readCount}
                             </p>
                           </div>
 
                           <div className="rounded-lg bg-white/[0.04] p-3">
-                            <p className="text-xs text-white/45">Read rate</p>
+                            <p className="text-xs text-white/65">Read rate</p>
                             <p className="mt-1 text-xl font-semibold">
                               {analytics[post.id].readRate}%
                             </p>
                           </div>
 
                           <div className="rounded-lg bg-white/[0.04] p-3">
-                            <p className="text-xs text-white/45">Comments</p>
+                            <p className="text-xs text-white/65">Comments</p>
                             <p className="mt-1 text-xl font-semibold">
                               {analytics[post.id].commentCount}
                             </p>
@@ -487,7 +487,7 @@ export function ConnectView({ posts, locations, role }: Props) {
 
                         {analytics[post.id].post.mustAck && (
                           <div className="rounded-lg bg-white/[0.04] p-3">
-                            <p className="text-xs text-white/45">
+                            <p className="text-xs text-white/65">
                               Acknowledgements
                             </p>
                             <p className="mt-1 text-lg font-semibold">
@@ -500,7 +500,7 @@ export function ConnectView({ posts, locations, role }: Props) {
                           </div>
                         )}
 
-                        <p className="text-xs text-white/40">
+                        <p className="text-xs text-white/60">
                           Audience and engagement figures are limited to the
                           branches this account is authorized to manage.
                         </p>
@@ -515,8 +515,8 @@ export function ConnectView({ posts, locations, role }: Props) {
 
                     return (
                       <p key={comment.id} className="text-sm">
-                        <b className="text-gold-200">{name}:</b>{" "}
-                        <span className="text-white/80">{comment.body}</span>
+                        <b className="text-gold-700">{name}:</b>{" "}
+                        <span className="text-white/90">{comment.body}</span>
                       </p>
                     );
                   })}
@@ -566,11 +566,11 @@ export function ConnectView({ posts, locations, role }: Props) {
           icon={<MessageCircle size={15} />}
           delay={140}
         >
-          <p className="text-sm text-white/70">
+          <p className="text-sm text-white/80">
             Company announcements, acknowledgements, and team discussions are
             managed here.
           </p>
-          <p className="mt-2 text-xs text-white/45">
+          <p className="mt-2 text-xs text-white/65">
             External messaging channels and automated reminders are not
             connected yet.
           </p>

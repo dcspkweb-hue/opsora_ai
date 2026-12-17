@@ -368,7 +368,7 @@ export function PulseView({
           )}
           <Button
             variant="glass"
-            className="!bg-white !text-navy-900"
+            className="!bg-silk !text-navy-900"
             onClick={() => setGiving(true)}
           >
             <MessageSquarePlus size={15} /> Give feedback
@@ -414,7 +414,7 @@ export function PulseView({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-white">Review feedback</h3>
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-white/65">
                     Filter submitted feedback by review cycle.
                   </p>
                 </div>
@@ -442,7 +442,7 @@ export function PulseView({
               <div className="grid gap-4 md:grid-cols-2">
                 {feedback.length === 0 && (
                   <GlassCard className="md:col-span-2">
-                    <p className="text-sm text-white/60">
+                    <p className="text-sm text-white/70">
                       No feedback available yet.
                     </p>
                   </GlassCard>
@@ -462,7 +462,7 @@ export function PulseView({
                         <Avatar name={f.to} size={36} />
                         <div className="leading-tight">
                           <b className="text-sm">{f.to}</b>
-                          <p className="text-xs text-white/50">
+                          <p className="text-xs text-white/65">
                             from {f.from} · {f.when}
                           </p>
                         </div>
@@ -475,12 +475,12 @@ export function PulseView({
                     <Stars value={f.rating} size={14} />
                     <p className="text-sm">
                       <span className="text-emerald-300">Went well:</span>{" "}
-                      <span className="text-white/80">{f.good}</span>
+                      <span className="text-white/90">{f.good}</span>
                     </p>
                     {f.better && (
                       <p className="text-sm">
-                        <span className="text-gold-300">To improve:</span>{" "}
-                        <span className="text-white/80">{f.better}</span>
+                        <span className="text-gold-700">To improve:</span>{" "}
+                        <span className="text-white/90">{f.better}</span>
                       </p>
                     )}
                   </GlassCard>
@@ -498,7 +498,7 @@ export function PulseView({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[520px] text-sm">
                   <thead>
-                    <tr className="text-left text-xs text-white/45">
+                    <tr className="text-left text-xs text-white/65">
                       {["Employee", "Role", "Average", "Reviews", "Trend"].map(
                         (h) => (
                           <th key={h} className="px-3 pb-2 font-medium">
@@ -520,10 +520,10 @@ export function PulseView({
                             {t.name}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 text-white/65">{t.role}</td>
+                        <td className="px-3 py-2.5 text-white/80">{t.role}</td>
                         <td className="px-3 py-2.5">
                           {t.avg === null ? (
-                            <span className="text-white/40">Not rated</span>
+                            <span className="text-white/60">Not rated</span>
                           ) : (
                             <span className="flex items-center gap-2">
                               <Stars value={Math.round(t.avg)} size={12} />
@@ -534,7 +534,7 @@ export function PulseView({
                         <td className="px-3 py-2.5 tabular-nums">{t.reviews}</td>
                         <td className="px-3 py-2.5">
                           {t.trend === null ? (
-                            <span className="text-white/40">—</span>
+                            <span className="text-white/60">—</span>
                           ) : t.trend > 0 ? (
                             <span className="flex items-center gap-1 text-emerald-300">
                               <TrendingUp size={14} />+{t.trend.toFixed(1)}
@@ -545,7 +545,7 @@ export function PulseView({
                               {t.trend.toFixed(1)}
                             </span>
                           ) : (
-                            <span className="text-white/50">0.0</span>
+                            <span className="text-white/65">0.0</span>
                           )}
                         </td>
                       </tr>
@@ -569,12 +569,12 @@ export function PulseView({
                     <div>
                       <b>{g.title}</b>
                       {role !== "EMPLOYEE" && (
-                        <p className="mt-1 text-xs text-white/50">
+                        <p className="mt-1 text-xs text-white/65">
                           {g.employeeName}
                         </p>
                       )}
                     </div>
-                    <span className="text-white/50">Due {g.due}</span>
+                    <span className="text-white/65">Due {g.due}</span>
                   </div>
 
                   <div className="mt-3 flex items-center gap-3">
@@ -618,7 +618,7 @@ export function PulseView({
               ))}
 
               {goals.length === 0 && (
-                <p className="py-4 text-center text-sm text-white/50">
+                <p className="py-4 text-center text-sm text-white/65">
                   No goals have been created yet.
                 </p>
               )}
@@ -667,7 +667,7 @@ export function PulseView({
             bodyClassName="space-y-3"
           >
             {reviewCycles.length === 0 ? (
-              <p className="text-sm text-white/50">
+              <p className="text-sm text-white/65">
                 No review cycles created yet.
               </p>
             ) : (
@@ -706,7 +706,7 @@ export function PulseView({
                       </Badge>
                     </div>
 
-                    <p className="mt-2 text-xs text-white/50">
+                    <p className="mt-2 text-xs text-white/65">
                       {startsAt.toLocaleDateString()} – {endsAt.toLocaleDateString()}
                     </p>
 
@@ -715,10 +715,10 @@ export function PulseView({
                       cycle.eligibleEmployees !== null && (
                         <div className="mt-3 space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="text-white/70">
+                            <span className="text-white/80">
                               {cycle.reviewsCount} submitted reviews
                             </span>
-                            <span className="text-white/70">
+                            <span className="text-white/80">
                               {cycle.employeesReviewed}/{cycle.eligibleEmployees} employees reviewed
                             </span>
                           </div>
@@ -738,7 +738,7 @@ export function PulseView({
                             />
                           </div>
 
-                          <p className="text-right text-[11px] text-white/45">
+                          <p className="text-right text-[11px] text-white/65">
                             {cycle.eligibleEmployees > 0
                               ? `${Math.round(
                                 (cycle.employeesReviewed / cycle.eligibleEmployees) * 100,
@@ -795,7 +795,7 @@ export function PulseView({
                   height={120}
                 />
               </div>
-              <p className="mt-2 text-sm text-white/75">
+              <p className="mt-2 text-sm text-white/90">
                 Sentiment analytics will appear when real pulse data is available.
               </p>
             </GlassCard>
@@ -806,7 +806,7 @@ export function PulseView({
             icon={<Inbox size={15} />}
             delay={220}
           >
-            <p className="text-sm text-white/65">
+            <p className="text-sm text-white/80">
               Anonymous suggestions and complaints go only to the company&apos;s
               inquiry committee.
             </p>

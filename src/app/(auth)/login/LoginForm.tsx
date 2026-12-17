@@ -43,7 +43,7 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
 
   const field =
-    "glass-inset mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/30 focus:border-gold-400/70 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
+    "border border-navy-700/25 bg-silk shadow-[inset_0_1px_2px_rgba(40,36,95,0.06)] mt-1.5 w-full rounded-2xl px-4 py-3 text-sm outline-none transition placeholder:text-white/60 focus:border-gold-500 focus:shadow-[0_0_0_4px_rgba(251,174,68,0.15)]";
 
   function updateEmail(value: string) {
     setEmail(value);
@@ -129,7 +129,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={submit} noValidate className="mt-8 space-y-4">
-      <label className="block text-xs font-medium text-white/60">
+      <label className="block text-xs font-medium text-white/70">
         Email address
 
         <input
@@ -151,7 +151,7 @@ export function LoginForm() {
         )}
       </label>
 
-      <label className="block text-xs font-medium text-white/60">
+      <label className="block text-xs font-medium text-white/70">
         Password
 
         <div className="relative mt-1.5">
@@ -170,7 +170,7 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => setShowPassword((previous) => !previous)}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-white/45 transition hover:text-gold-300"
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-white/65 transition hover:text-gold-700"
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
           >
@@ -188,7 +188,7 @@ export function LoginForm() {
       <div className="flex justify-end">
         <Link
           href="/forgot-password"
-          className="text-xs font-medium text-gold-300 transition hover:text-gold-200 hover:underline"
+          className="text-xs font-medium text-gold-700 transition hover:text-gold-700 hover:underline"
         >
           Forgot password?
         </Link>
@@ -213,7 +213,7 @@ export function LoginForm() {
       </Button>
 
       <div className="border-t border-white/10 pt-4">
-        <p className="mb-2 text-xs text-white/45">
+        <p className="mb-2 text-xs text-white/65">
           Demo accounts (after running the seed) · password Opsora@123
         </p>
 
@@ -226,7 +226,7 @@ export function LoginForm() {
               onClick={() => updateEmail(d)}
               className={`rounded-full px-3 py-1 text-xs transition ${email === d
                 ? "bg-gold-400 font-semibold text-navy-900"
-                : "glass-inset text-white/70 hover:text-white"
+                : "glass-inset text-white/80 hover:text-white"
                 }`}
             >
               {d.split("@")[0]}
@@ -236,11 +236,11 @@ export function LoginForm() {
       </div>
 
       <div className="border-t border-white/10 pt-4 text-center">
-        <p className="text-sm text-white/55">
+        <p className="text-sm text-white/70">
           Don&apos;t have an account?{" "}
           <Link
             href="/register"
-            className="font-semibold text-gold-300 hover:underline"
+            className="font-semibold text-gold-700 hover:underline"
           >
             Create an account
           </Link>

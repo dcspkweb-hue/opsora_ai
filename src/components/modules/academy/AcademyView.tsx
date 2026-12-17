@@ -30,7 +30,7 @@ export function AcademyView({ courses, canManage }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Course library</h2>
-          <p className="text-sm text-white/55">
+          <p className="text-sm text-white/70">
             Training and knowledge-transfer resources for your company.
           </p>
         </div>
@@ -66,9 +66,9 @@ export function AcademyView({ courses, canManage }: Props) {
 
       {courses.length === 0 ? (
         <GlassCard className="py-12 text-center">
-          <BookOpen className="mx-auto mb-3 text-gold-300" size={34} />
+          <BookOpen className="mx-auto mb-3 text-gold-700" size={34} />
           <h3 className="text-lg font-semibold">No courses available yet</h3>
-          <p className="mx-auto mt-2 max-w-md text-sm text-white/55">
+          <p className="mx-auto mt-2 max-w-md text-sm text-white/70">
             Published company training courses will appear here. Ask an
             administrator to add the first course.
           </p>
@@ -87,7 +87,7 @@ export function AcademyView({ courses, canManage }: Props) {
                 bodyClassName="flex flex-col gap-3"
               >
                 <div className="glass-inset grid h-28 place-items-center rounded-2xl bg-[radial-gradient(circle_at_30%_20%,rgba(251,174,68,0.25),transparent_60%)]">
-                  <BookOpen className="text-gold-300" size={30} />
+                  <BookOpen className="text-gold-700" size={30} />
                 </div>
 
                 <div className="flex items-start justify-between gap-2">
@@ -99,11 +99,11 @@ export function AcademyView({ courses, canManage }: Props) {
                   </Badge>
                 </div>
 
-                <p className="line-clamp-2 text-xs text-white/55">
+                <p className="line-clamp-2 text-xs text-white/70">
                   {course.description || "Company training course"}
                 </p>
 
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-white/65">
                   {course.lessonCount} lessons · {course.questionCount} quiz
                   questions
                 </p>
@@ -115,12 +115,12 @@ export function AcademyView({ courses, canManage }: Props) {
                 )}
 
                 <div className="mt-auto space-y-1.5">
-                  <div className="flex justify-between text-xs text-white/60">
+                  <div className="flex justify-between text-xs text-white/70">
                     <span>Your progress</span>
                     <span>{course.myProgress}%</span>
                   </div>
                   <Progress value={course.myProgress} />
-                  <div className="flex justify-between text-[11px] text-white/45">
+                  <div className="flex justify-between text-[11px] text-white/65">
                     <span>{course.completed} completed</span>
                     <span>{course.enrolled} enrolled</span>
                   </div>
@@ -136,7 +136,7 @@ export function AcademyView({ courses, canManage }: Props) {
         icon={<GraduationCap size={15} />}
         delay={100}
       >
-        <p className="text-sm leading-relaxed text-white/65">
+        <p className="text-sm leading-relaxed text-white/80">
           Academy courses are shared across all branches of your active
           company. Employees and managers can access the same published
           knowledge-transfer materials, while owners and administrators manage

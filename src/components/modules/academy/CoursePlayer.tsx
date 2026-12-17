@@ -189,7 +189,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
     <div className="space-y-4">
       <Link
         href="/academy"
-        className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-white"
+        className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white"
       >
         <ArrowLeft size={15} /> All courses
       </Link>
@@ -208,7 +208,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left text-sm transition",
                 step === index
-                  ? "bg-white text-navy-900"
+                  ? "bg-silk text-navy-900"
                   : "glass-inset hover:bg-white/[0.08]",
               )}
             >
@@ -218,7 +218,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                 <PlayCircle
                   size={16}
                   className={
-                    step === index ? "text-navy-700" : "text-gold-300"
+                    step === index ? "text-navy-700" : "text-gold-700"
                   }
                 />
               )}
@@ -241,14 +241,14 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
               "flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40",
               onQuiz
                 ? "border-gold-400 bg-gold-400 text-navy-900"
-                : "border-gold-400/40 text-gold-300 hover:bg-gold-400/10",
+                : "border-gold-400/40 text-gold-700 hover:bg-gold-400/10",
             )}
           >
             <Trophy size={16} /> Final quiz ({course.quiz.length})
           </button>
 
           <div className="pt-2">
-            <div className="mb-1 flex justify-between text-xs text-white/55">
+            <div className="mb-1 flex justify-between text-xs text-white/70">
               <span>Your progress</span>
               <span>{progress}%</span>
             </div>
@@ -267,7 +267,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                   Lesson {step + 1} of {course.lessons.length}
                 </Badge>
 
-                <span className="text-xs text-white/50">
+                <span className="text-xs text-white/65">
                   {currentLesson.durationMinutes} min
                 </span>
 
@@ -280,7 +280,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                 <section className="mb-6 space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                   <div>
                     <h3 className="font-semibold">Course resources</h3>
-                    <p className="mt-1 text-xs text-white/45">
+                    <p className="mt-1 text-xs text-white/65">
                       Shared documents and videos for this entire course.
                     </p>
                   </div>
@@ -295,7 +295,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                         className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm transition hover:bg-white/[0.08]"
                       >
                         {material.type === "VIDEO" ? (
-                          <PlayCircle size={18} className="text-gold-300" />
+                          <PlayCircle size={18} className="text-gold-700" />
                         ) : (
                           <BookOpenIcon />
                         )}
@@ -304,7 +304,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                           {material.title}
                         </span>
 
-                        <span className="text-xs text-white/45">
+                        <span className="text-xs text-white/65">
                           {material.type}
                         </span>
                       </a>
@@ -315,7 +315,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
 
               <h2 className="text-2xl font-bold">{currentLesson.title}</h2>
 
-              <div className="max-w-3xl whitespace-pre-wrap text-[15px] leading-relaxed text-white/80">
+              <div className="max-w-3xl whitespace-pre-wrap text-[15px] leading-relaxed text-white/90">
                 {currentLesson.content}
               </div>
 
@@ -333,14 +333,14 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                       className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-sm transition hover:bg-white/[0.08]"
                     >
                       {material.type === "VIDEO" ? (
-                        <PlayCircle size={18} className="text-gold-300" />
+                        <PlayCircle size={18} className="text-gold-700" />
                       ) : (
                         <BookOpenIcon />
                       )}
 
                       <span className="flex-1">{material.title}</span>
 
-                      <span className="text-xs text-white/45">
+                      <span className="text-xs text-white/65">
                         {material.type}
                       </span>
                     </a>
@@ -380,7 +380,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                   "mx-auto grid size-20 place-items-center rounded-full",
                   result.passed
                     ? "bg-emerald-400/20 text-emerald-300"
-                    : "bg-gold-400/20 text-gold-300",
+                    : "bg-gold-400/20 text-gold-700",
                 )}
               >
                 {result.passed ? (
@@ -394,7 +394,7 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
                 {result.passed ? "Course completed!" : "Almost there"}
               </h2>
 
-              <p className="mt-2 text-white/65">
+              <p className="mt-2 text-white/80">
                 You scored {result.score}%. Pass mark is {course.passScore}%.
               </p>
 
@@ -479,5 +479,5 @@ export function CoursePlayer({ course }: { course: CourseDetail }) {
 }
 
 function BookOpenIcon() {
-  return <PlayCircle size={18} className="text-gold-300" />;
+  return <PlayCircle size={18} className="text-gold-700" />;
 }

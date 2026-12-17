@@ -113,7 +113,7 @@ export function AcademyManageView({ courses }: Props) {
                 <div>
                     <Link
                         href="/academy"
-                        className="mb-3 inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-gold-300"
+                        className="mb-3 inline-flex items-center gap-2 text-sm text-white/70 transition hover:text-gold-700"
                     >
                         <ArrowLeft size={15} />
                         Back to Academy
@@ -123,7 +123,7 @@ export function AcademyManageView({ courses }: Props) {
                         Manage Academy
                     </h1>
 
-                    <p className="mt-1 text-sm text-white/55">
+                    <p className="mt-1 text-sm text-white/70">
                         Create and manage company-wide training courses.
                     </p>
                 </div>
@@ -147,7 +147,7 @@ export function AcademyManageView({ courses }: Props) {
                 >
                     <div className="grid gap-4 md:grid-cols-2">
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">
+                            <span className="text-sm text-white/80">
                                 Course title
                             </span>
 
@@ -158,12 +158,12 @@ export function AcademyManageView({ courses }: Props) {
                                 value={title}
                                 onChange={(event) => setTitle(event.target.value)}
                                 placeholder="e.g. Workplace Safety Training"
-                                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/60 focus:border-gold-500"
                             />
                         </label>
 
                         <label className="space-y-2">
-                            <span className="text-sm text-white/70">
+                            <span className="text-sm text-white/80">
                                 Category
                             </span>
 
@@ -172,13 +172,13 @@ export function AcademyManageView({ courses }: Props) {
                                 value={category}
                                 onChange={(event) => setCategory(event.target.value)}
                                 placeholder="e.g. Compliance, Skills, Safety"
-                                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-gold-400/60"
+                                className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/60 focus:border-gold-500"
                             />
                         </label>
                     </div>
 
                     <label className="block space-y-2">
-                        <span className="text-sm text-white/70">
+                        <span className="text-sm text-white/80">
                             Description
                         </span>
 
@@ -188,12 +188,12 @@ export function AcademyManageView({ courses }: Props) {
                             value={description}
                             onChange={(event) => setDescription(event.target.value)}
                             placeholder="Describe what employees will learn..."
-                            className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-gold-400/60"
+                            className="w-full resize-y rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-white/60 focus:border-gold-500"
                         />
                     </label>
 
                     <label className="block max-w-xs space-y-2">
-                        <span className="text-sm text-white/70">
+                        <span className="text-sm text-white/80">
                             Quiz pass score (%)
                         </span>
 
@@ -205,7 +205,7 @@ export function AcademyManageView({ courses }: Props) {
                             required
                             value={passScore}
                             onChange={(event) => setPassScore(event.target.value)}
-                            className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none transition focus:border-gold-400/60"
+                            className="w-full rounded-xl border border-navy-700/25 bg-silk px-3 py-2.5 text-sm text-white outline-none transition focus:border-gold-500"
                         />
                     </label>
 
@@ -236,7 +236,7 @@ export function AcademyManageView({ courses }: Props) {
                     <button
                         type="submit"
                         disabled={isPending}
-                        className="ml-2 rounded-xl border border-gold-400/30 bg-gold-400/10 px-4 py-2.5 text-sm font-medium text-gold-200 transition hover:bg-gold-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="ml-2 rounded-xl border border-gold-400/30 bg-gold-400/10 px-4 py-2.5 text-sm font-medium text-gold-700 transition hover:bg-gold-400/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {isPending ? "Creating..." : "Submit course"}
                     </button>
@@ -251,14 +251,14 @@ export function AcademyManageView({ courses }: Props) {
                     <div className="py-8 text-center">
                         <BookOpen
                             size={30}
-                            className="mx-auto mb-3 text-gold-300"
+                            className="mx-auto mb-3 text-gold-700"
                         />
 
                         <p className="font-medium">
                             No courses created yet
                         </p>
 
-                        <p className="mt-1 text-sm text-white/50">
+                        <p className="mt-1 text-sm text-white/65">
                             Create your first draft course above.
                         </p>
                     </div>
@@ -280,17 +280,17 @@ export function AcademyManageView({ courses }: Props) {
                                         </Badge>
                                         <Link
                                             href={`/academy/manage/${course.id}`}
-                                            className="inline-flex items-center gap-2 rounded-lg border border-gold-400/30 px-3 py-2 text-sm text-gold-200 transition hover:bg-gold-400/10"
+                                            className="inline-flex items-center gap-2 rounded-lg border border-gold-400/30 px-3 py-2 text-sm text-gold-700 transition hover:bg-gold-400/10"
                                         >
                                             Edit course
                                         </Link>
                                     </div>
 
-                                    <p className="mt-1 text-sm text-white/50">
+                                    <p className="mt-1 text-sm text-white/65">
                                         {course.category || "Uncategorized"}
                                     </p>
 
-                                    <p className="mt-2 text-xs text-white/45">
+                                    <p className="mt-2 text-xs text-white/65">
                                         {course.lessonCount} lessons ·{" "}
                                         {course.questionCount} quiz questions ·{" "}
                                         {course.enrolled} enrollments
@@ -302,7 +302,7 @@ export function AcademyManageView({ courses }: Props) {
                                         {course.passScore}% pass score
                                     </p>
 
-                                    <p className="mt-1 text-xs text-white/45">
+                                    <p className="mt-1 text-xs text-white/65">
                                         {course.completed} completed
                                     </p>
                                 </div>

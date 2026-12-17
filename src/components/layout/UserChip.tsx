@@ -14,7 +14,7 @@ export async function UserChip() {
       <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-gold-300 to-gold-500 text-xs font-bold text-navy-900">{initials}</span>
       <span className="hidden leading-tight sm:block">
         <span className="block text-sm font-semibold">{name}</span>
-        <span className="block text-[11px] text-white/50">{s ? `${s.company} · ${s.role.toLowerCase()}` : "Not signed in"}</span>
+        <span className="block text-[11px] text-white/65">{s ? `${s.company} · ${s.role.toLowerCase()}` : "Not signed in"}</span>
       </span>
     </div>
   );

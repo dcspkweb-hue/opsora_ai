@@ -38,10 +38,10 @@ export function AutomationsView() {
         <ul className="space-y-2.5">
           {rules.map((r) => (
             <li key={r.id} className="glass-inset flex flex-wrap items-center gap-3 rounded-2xl p-3.5">
-              <Zap size={16} className={r.on ? "text-gold-300" : "text-white/30"} />
+              <Zap size={16} className={r.on ? "text-gold-700" : "text-white/60"} />
               <div className="min-w-[220px] flex-1 text-sm">
-                <span className="text-white/50">When</span> <b>{r.when}</b> <span className="text-white/50">→ then</span> <b>{r.then}</b>
-                <p className="mt-0.5 text-xs text-white/40">Ran {r.runs} times this month</p>
+                <span className="text-white/65">When</span> <b>{r.when}</b> <span className="text-white/65">→ then</span> <b>{r.then}</b>
+                <p className="mt-0.5 text-xs text-white/60">Ran {r.runs} times this month</p>
               </div>
               <button
                 role="switch"
@@ -50,7 +50,7 @@ export function AutomationsView() {
                 onClick={() => setRules((all) => all.map((x) => (x.id === r.id ? { ...x, on: !x.on } : x)))}
                 className={cn("relative h-7 w-12 rounded-full transition", r.on ? "bg-gold-400" : "bg-white/15")}
               >
-                <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-all", r.on ? "left-6" : "left-1")} />
+                <span className={cn("absolute top-1 size-5 rounded-full bg-silk shadow transition-all", r.on ? "left-6" : "left-1")} />
               </button>
             </li>
           ))}
@@ -65,7 +65,7 @@ export function AutomationsView() {
             {queue.map((a) => (
               <li key={a.id} className="glass-inset space-y-2 rounded-2xl p-3 text-sm">
                 <p>{a.text}</p>
-                <p className="text-xs text-white/45">Suggested by {a.by}</p>
+                <p className="text-xs text-white/65">Suggested by {a.by}</p>
                 <div className="flex gap-2">
                   <Button className="px-3 py-1 text-xs" onClick={() => setQueue((q) => q.filter((x) => x.id !== a.id))}>Reject</Button>
                   <Button variant="gold" className="px-3 py-1 text-xs" onClick={() => { setQueue((q) => q.filter((x) => x.id !== a.id)); toast("Approved · action logged in the audit trail"); }}>Approve</Button>
@@ -81,11 +81,11 @@ export function AutomationsView() {
           {agents.map((a) => (
             <div key={a.name} className="glass-inset rounded-2xl p-4">
               <div className="flex items-center justify-between"><b className="text-sm">{a.name}</b><Badge tone={a.status === "active" ? "green" : a.status === "beta" ? "gold" : "navy"}>{a.status}</Badge></div>
-              <p className="mt-1.5 text-xs text-white/55">{a.job}</p>
+              <p className="mt-1.5 text-xs text-white/70">{a.job}</p>
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs text-white/45">Guardrails: pay, discipline and termination always need a human. Every AI action is logged with its reason.</p>
+        <p className="mt-3 text-xs text-white/65">Guardrails: pay, discipline and termination always need a human. Every AI action is logged with its reason.</p>
       </GlassCard>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="New automation">

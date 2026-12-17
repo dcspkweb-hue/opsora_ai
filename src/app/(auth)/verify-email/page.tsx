@@ -13,7 +13,7 @@ export default function VerifyEmailPage() {
             <section className="glass-strong w-full max-w-lg rounded-[2rem] p-8 text-center sm:p-10 animate-reveal">
                 <Suspense
                     fallback={
-                        <p className="text-sm text-white/60">Loading verification...</p>
+                        <p className="text-sm text-white/70">Loading verification...</p>
                     }
                 >
                     <VerifyEmailClient />

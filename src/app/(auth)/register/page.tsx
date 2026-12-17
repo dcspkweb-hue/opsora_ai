@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 export default function RegisterPage() {
     return (
         <main className="grid min-h-dvh place-items-center p-4">
-            <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] lg:grid-cols-[1.1fr_1fr]">
-                <section className="glass hidden flex-col justify-between gap-10 rounded-l-[2rem] border-r-0 p-10 lg:flex animate-reveal">
+            <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] shadow-[0_40px_90px_-30px_rgba(40,36,95,0.6)] lg:grid-cols-[1.1fr_1fr]">
+                <section className="relative hidden flex-col justify-between gap-10 overflow-hidden rounded-l-[2rem] bg-[linear-gradient(160deg,#2d2968,#13112f)] p-10 text-white [--color-white:#fffdf9] lg:flex animate-reveal">
                     <Logo />
 
                     <div>
@@ -25,13 +25,13 @@ export default function RegisterPage() {
                             <span className="text-gradient-gold">Opsora AI</span>
                         </h1>
 
-                        <p className="mt-4 max-w-sm text-lg text-white/70">
+                        <p className="mt-4 max-w-sm text-lg text-white/80">
                             Bring your people, operations, insights and workflows together
                             in one intelligent workspace.
                         </p>
                     </div>
 
-                    <p className="text-sm text-gold-300/80">{brand.motto}</p>
+                    <p className="text-sm text-gold-300">{brand.motto}</p>
                 </section>
 
                 <section className="glass-strong rounded-[2rem] p-8 sm:p-10 lg:rounded-l-none animate-reveal [animation-delay:150ms]">
@@ -41,7 +41,7 @@ export default function RegisterPage() {
 
                     <h2 className="text-2xl font-bold">Create your account</h2>
 
-                    <p className="mt-1 text-sm text-white/55">
+                    <p className="mt-1 text-sm text-white/70">
                         Start your Opsora AI workspace today.
                     </p>
 
