@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
-import { ArrowLeft, CalendarDays, CheckSquare, Plus, Sparkles, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, CheckSquare, Flag, Plus, Sparkles, Trash2, Users } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Avatar, Empty, Field, Input, Modal, Progress, Select, Textarea, useConfirm, useToast } from "@/components/ui/kit";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -9,31 +9,38 @@ import { askOra } from "@/lib/ask-ora";
 import { cn } from "@/lib/utils";
 import { useFeatureFlags } from "@/components/layout/FeatureFlags";
 
-type Status = "BACKLOG" | "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
+type Status = "TODO" | "IN_PROGRESS" | "DONE" | "REVISION";
 type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 type Person = { userId: string; name: string; role: string; jobTitle: string | null; avatarUrl: string | null };
 type BoardItem = { id: string; name: string; description: string | null; members: number; cards: number; progress: number; byStatus: Record<Status, number>; overdue: number; canManage: boolean };
-type Card = { id: string; title: string; description: string | null; status: Status; priority: Priority; assigneeId: string | null; assigneeName: string | null; dueDate: string | null; checklist: { text: string; done: boolean }[]; progress: number; tickets: number; canDelete: boolean };
+type Card = { id: string; title: string; description: string | null; status: Status; priority: Priority; memberIds: string[]; members: { userId: string; name: string; avatarUrl: string | null }[]; dueDate: string | null; overdue: boolean; dueSoon: boolean; checklist: { text: string; done: boolean }[]; progress: number; tickets: number; canDelete: boolean };
 type Summary = {
   progress: number;
   total: number;
   byStatus: Record<Status, number>;
   overdue: number;
   unassigned: number;
-  workingOn: { who: string; title: string; status: Status; progress: number }[];
-  startNext: { title: string; priority: Priority; who: string | null; due: string | null }[];
+  revision: number;
+  workingOn: { who: string; title: string; status: Status; column: string; progress: number; due: string | null; overdue: boolean }[];
+  startNext: { title: string; priority: Priority; who: string | null; due: string | null; overdue: boolean }[];
   explanation: string;
 };
 type Board = { id: string; name: string; description: string | null; canManage: boolean; canEdit: boolean; members: Person[]; cards: Card[]; summary: Summary };
 
-const columns: { id: Status; label: string; hint: string }[] = [
-  { id: "BACKLOG", label: "Backlog", hint: "Ideas and later" },
-  { id: "TODO", label: "To do", hint: "Ready to start" },
-  { id: "IN_PROGRESS", label: "In progress", hint: "Being worked on" },
-  { id: "REVIEW", label: "Review", hint: "Waiting for a check" },
-  { id: "DONE", label: "Done", hint: "Finished" },
+const columns: { id: Status; label: string; hint: string; dot: string }[] = [
+  { id: "TODO", label: "To-do", hint: "Ready to start", dot: "bg-navy-300" },
+  { id: "IN_PROGRESS", label: "Working", hint: "Being worked on", dot: "bg-gold-400" },
+  { id: "DONE", label: "Completed", hint: "Finished", dot: "bg-emerald-400" },
+  { id: "REVISION", label: "Revision", hint: "Sent back for changes", dot: "bg-rose-400" },
 ];
+const priorityLabel: Record<Priority, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", URGENT: "Urgent" };
 const priorityTone: Record<Priority, "navy" | "gold" | "red"> = { LOW: "navy", MEDIUM: "navy", HIGH: "gold", URGENT: "red" };
+const priorityStyle: Record<Priority, string> = {
+  LOW: "bg-white/5 text-white/70 ring-white/15",
+  MEDIUM: "bg-navy-300/15 text-white/90 ring-navy-300/40",
+  HIGH: "bg-gold-400/20 text-gold-700 ring-gold-400/40",
+  URGENT: "bg-red-400/15 text-red-300 ring-red-400/40",
+};
 const label = (p: string) => p.charAt(0) + p.slice(1).toLowerCase().replace("_", " ");
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -93,8 +100,9 @@ export function TasksView({ boards: initialBoards, people, canCreate, me, initia
               <Progress value={b.progress} className="mt-4" />
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/65">
                 <span>{b.cards} cards</span>
-                <span>{b.byStatus.IN_PROGRESS + b.byStatus.REVIEW} in progress</span>
-                <span>{b.byStatus.DONE} done</span>
+                <span>{b.byStatus.IN_PROGRESS} working</span>
+                {b.byStatus.REVISION > 0 && <span>{b.byStatus.REVISION} in revision</span>}
+                <span>{b.byStatus.DONE} completed</span>
                 {b.overdue > 0 && <span className="font-semibold text-red-300">{b.overdue} overdue</span>}
                 <span className="inline-flex items-center gap-1">
                   <Users size={12} /> {b.members}
@@ -247,8 +255,9 @@ function BoardView({ id, people, me, onBack }: { id: string; people: Person[]; m
                   <Avatar name={w.who} size={26} src={board.members.find((m) => m.name === w.who)?.avatarUrl} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{w.title}</p>
-                    <p className="text-xs text-white/60">
-                      {w.who} · {label(w.status)}
+                    <p className="truncate text-xs text-white/60">
+                      {w.who} · {w.column}
+                      {w.overdue && <span className="font-semibold text-red-300"> · overdue</span>}
                     </p>
                   </div>
                   <span className="text-xs font-semibold text-gold-700">{w.progress}%</span>
@@ -270,6 +279,7 @@ function BoardView({ id, people, me, onBack }: { id: string; people: Person[]; m
                     <p className="text-xs text-white/60">
                       {n.who ?? "Unassigned"}
                       {n.due ? ` · due ${shortDate(n.due)}` : ""}
+                      {n.overdue && <span className="font-semibold text-red-300"> · overdue</span>}
                     </p>
                   </div>
                   <Badge tone={priorityTone[n.priority]}>{label(n.priority)}</Badge>
@@ -281,7 +291,7 @@ function BoardView({ id, people, me, onBack }: { id: string; people: Person[]; m
       </div>
 
       <div className="-mx-3 overflow-x-auto px-3 pb-2 sm:-mx-5 sm:px-5 lg:mx-0 lg:px-0">
-        <div className="grid min-w-max grid-flow-col auto-cols-[minmax(260px,82vw)] gap-3 sm:auto-cols-[280px] xl:min-w-0 xl:grid-flow-row xl:grid-cols-5 xl:auto-cols-auto">
+        <div className="grid min-w-max grid-flow-col auto-cols-[minmax(260px,82vw)] gap-3 sm:auto-cols-[280px] xl:min-w-0 xl:grid-flow-row xl:grid-cols-4 xl:auto-cols-auto">
           {columns.map((col) => {
             const cards = board.cards.filter((c) => c.status === col.id);
             return (
@@ -299,7 +309,10 @@ function BoardView({ id, people, me, onBack }: { id: string; people: Person[]; m
               >
                 <header className="mb-3 flex items-center justify-between px-1">
                   <div>
-                    <h3 className="text-sm font-semibold">{col.label}</h3>
+                    <h3 className="flex items-center gap-2 text-sm font-semibold">
+                      <span className={cn("size-2 rounded-full", col.dot)} aria-hidden />
+                      {col.label}
+                    </h3>
                     <p className="text-[11px] text-white/55">{col.hint}</p>
                   </div>
                   <span className="glass-inset rounded-full px-2 py-0.5 text-xs font-semibold">{cards.length}</span>
@@ -317,29 +330,51 @@ function BoardView({ id, people, me, onBack }: { id: string; people: Person[]; m
                       className={cn("glass-strong cursor-pointer rounded-2xl p-3 text-sm transition hover:border-gold-500/60", dragId === c.id && "opacity-50")}
                       onClick={() => setEditing(c)}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-medium leading-snug">{c.title}</p>
-                        <Badge tone={priorityTone[c.priority]}>{label(c.priority)}</Badge>
+                      {/* Labels: priority and deadline, always visible. */}
+                      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1", priorityStyle[c.priority])}>
+                          <Flag size={10} /> {priorityLabel[c.priority]}
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1",
+                            !c.dueDate ? "text-white/55 ring-white/15" : c.overdue ? "bg-red-400/15 text-red-300 ring-red-400/30" : c.dueSoon ? "bg-gold-400/15 text-gold-700 ring-gold-400/30" : "text-white/75 ring-white/15",
+                          )}
+                        >
+                          <CalendarDays size={10} />
+                          {c.dueDate ? `${c.overdue ? "Overdue · " : "Due "}${shortDate(c.dueDate)}` : "No deadline"}
+                        </span>
+                        {c.checklist.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-white/65 ring-1 ring-white/15">
+                            <CheckSquare size={10} /> {c.checklist.filter((i) => i.done).length}/{c.checklist.length}
+                          </span>
+                        )}
                       </div>
+                      <p className="font-medium leading-snug">{c.title}</p>
                       <div className="mt-2.5 flex items-center gap-2">
                         <Progress value={c.progress} className="h-1.5" />
                         <span className="text-[11px] font-semibold text-gold-700">{c.progress}%</span>
                       </div>
-                      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-white/60">
-                        {c.assigneeName ? <Avatar name={c.assigneeName} size={20} src={board.members.find((m) => m.userId === c.assigneeId)?.avatarUrl} /> : <span className="glass-inset rounded-full px-2 py-0.5">Unassigned</span>}
-                        {c.assigneeName && <span className="truncate">{c.assigneeName}</span>}
-                        <span className="ml-auto flex items-center gap-2">
-                          {c.checklist.length > 0 && (
-                            <span className="inline-flex items-center gap-0.5">
-                              <CheckSquare size={11} /> {c.checklist.filter((i) => i.done).length}/{c.checklist.length}
+                      {/* Members working on it. */}
+                      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-white/65">
+                        {c.members.length === 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 ring-1 ring-dashed ring-white/20">
+                            <Users size={10} /> No members
+                          </span>
+                        ) : (
+                          <>
+                            <span className="flex -space-x-1.5">
+                              {c.members.slice(0, 4).map((m) => (
+                                <span key={m.userId} className="rounded-full ring-2 ring-silk" title={m.name}>
+                                  <Avatar name={m.name} size={22} src={m.avatarUrl} />
+                                </span>
+                              ))}
                             </span>
-                          )}
-                          {c.dueDate && (
-                            <span className={cn("inline-flex items-center gap-0.5", c.status !== "DONE" && new Date(c.dueDate) < new Date() && "font-semibold text-red-300")}>
-                              <CalendarDays size={11} /> {shortDate(c.dueDate)}
+                            <span className="min-w-0 truncate">
+                              {c.members.length <= 2 ? c.members.map((m) => m.name.split(" ")[0]).join(", ") : `${c.members[0].name.split(" ")[0]} +${c.members.length - 1}`}
                             </span>
-                          )}
-                        </span>
+                          </>
+                        )}
                       </div>
                       {/* Mobile and keyboard: move without dragging. */}
                       {board.canEdit && (
@@ -417,7 +452,8 @@ function CardForm({ open, card, status, board, readOnly, onClose, onSaved }: { o
   const [description, setDescription] = useState(card?.description ?? "");
   const [st, setSt] = useState<Status>(card?.status ?? status);
   const [priority, setPriority] = useState<Priority>(card?.priority ?? "MEDIUM");
-  const [assigneeId, setAssigneeId] = useState(card?.assigneeId ?? "");
+  const [memberIds, setMemberIds] = useState<string[]>(card?.memberIds ?? []);
+  const toggleMember = (id: string) => setMemberIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const [due, setDue] = useState(card?.dueDate ? card.dueDate.slice(0, 10) : "");
   const [checklist, setChecklist] = useState(card?.checklist ?? []);
   const [item, setItem] = useState("");
@@ -428,7 +464,7 @@ function CardForm({ open, card, status, board, readOnly, onClose, onSaved }: { o
   const done = checklist.filter((i) => i.done).length;
   const save = async () => {
     setBusy(true);
-    const body = { title, description: description || null, status: st, priority, assigneeId: assigneeId || null, dueDate: due ? new Date(`${due}T23:59:00+05:00`).toISOString() : null, checklist };
+    const body = { title, description: description || null, status: st, priority, memberIds, dueDate: due ? new Date(`${due}T23:59:00+05:00`).toISOString() : null, checklist };
     try {
       if (card) await api(`/api/v1/tasks/cards/${card.id}`, "PATCH", body);
       else await api("/api/v1/tasks/cards", "POST", { ...body, boardId: board.id, description: description || undefined });
@@ -482,21 +518,36 @@ function CardForm({ open, card, status, board, readOnly, onClose, onSaved }: { o
             ))}
           </Select>
         </Field>
-        <Field label="Assigned to">
-          <Select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} disabled={readOnly}>
-            <option value="">Nobody yet</option>
-            {board.members.map((m) => (
-              <option key={m.userId} value={m.userId}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Due date">
-          <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} disabled={readOnly} />
-        </Field>
         <div className="sm:col-span-2">
-          <Field label={`Checklist${checklist.length ? ` · ${done}/${checklist.length}` : ""}`} hint="Ticking items moves the card's progress while it's in progress.">
+          <Field label="Deadline">
+            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} disabled={readOnly} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label={`Members working on it · ${memberIds.length}`} hint="Everyone picked here sees the card as theirs and gets a notification.">
+            <div className="flex flex-wrap gap-2">
+              {board.members.map((m) => {
+                const on = memberIds.includes(m.userId);
+                return (
+                  <button
+                    type="button"
+                    key={m.userId}
+                    disabled={readOnly}
+                    aria-pressed={on}
+                    onClick={() => toggleMember(m.userId)}
+                    className={cn("inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-medium transition disabled:cursor-default", on ? "bg-navy-700 text-silk" : "glass-inset text-white/80 hover:text-white")}
+                  >
+                    <Avatar name={m.name} size={22} src={m.avatarUrl} />
+                    {m.name}
+                    {on && <Check size={12} />}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label={`Checklist${checklist.length ? ` · ${done}/${checklist.length}` : ""}`} hint="Ticking items moves the card's progress while it's in Working or Revision.">
             <ul className="space-y-1.5">
               {checklist.map((c, i) => (
                 <li key={i} className="glass-inset flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm">

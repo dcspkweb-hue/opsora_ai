@@ -7,8 +7,21 @@
  * the same percentage.
  */
 
-export const TASK_STATUSES = ["BACKLOG", "TODO", "IN_PROGRESS", "REVIEW", "DONE"] as const;
+/** Board columns, in display order. */
+export const TASK_STATUSES = ["TODO", "IN_PROGRESS", "DONE", "REVISION"] as const;
 export type TaskStatusKey = (typeof TASK_STATUSES)[number];
+/** What people (and Ora) call each column. */
+export const TASK_STATUS_LABEL: Record<TaskStatusKey, string> = { TODO: "To-do", IN_PROGRESS: "Working", DONE: "Completed", REVISION: "Revision" };
+const DAY = 86_400_000;
+
+/** Deadline facts for a card: overdue, due soon (≤ 2 days), days left. Completed cards are never overdue. */
+export function deadlineInfo(due: Date | string | null | undefined, status: TaskStatusKey, now: Date = new Date()) {
+  if (!due) return { due: null, daysLeft: null, overdue: false, dueSoon: false };
+  const d = new Date(due);
+  const daysLeft = Math.ceil((d.getTime() - now.getTime()) / DAY);
+  const open = status !== "DONE";
+  return { due: d.toISOString(), daysLeft, overdue: open && d < now, dueSoon: open && d >= now && daysLeft <= 2 };
+}
 export const TICKET_STATUSES = ["OPEN", "IN_PROGRESS", "ON_HOLD", "RESOLVED", "CLOSED"] as const;
 export type TicketStatusKey = (typeof TICKET_STATUSES)[number];
 export const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
@@ -28,22 +41,20 @@ export function parseChecklist(value: unknown): ChecklistItem[] {
 
 /**
  * One card's progress:
- * - Backlog 0%, To do 5% (planned), Done 100%.
- * - In progress: 20% for starting, plus up to 60% from the checklist (40% flat without one).
- * - Review: 85%, or 90% when every checklist item is ticked.
+ * - To-do 5% (planned), Completed 100%.
+ * - Working: 20% for starting, plus up to 60% from the checklist (40% flat without one).
+ * - Revision (sent back for changes): 60%, plus up to 30% from the checklist (70% flat without one).
  */
 export function taskProgress(card: { status: TaskStatusKey; checklist?: unknown }): number {
   const list = parseChecklist(card.checklist);
   const ratio = list.length ? list.filter((i) => i.done).length / list.length : null;
   switch (card.status) {
-    case "BACKLOG":
-      return 0;
     case "TODO":
       return 5;
     case "IN_PROGRESS":
       return Math.round(20 + (ratio === null ? 20 : ratio * 60));
-    case "REVIEW":
-      return ratio === 1 ? 90 : 85;
+    case "REVISION":
+      return Math.round(ratio === null ? 70 : 60 + ratio * 30);
     case "DONE":
       return 100;
   }
@@ -57,7 +68,8 @@ type BoardCard = {
   priority: PriorityKey;
   checklist?: unknown;
   dueDate?: Date | string | null;
-  assigneeName?: string | null;
+  /** Names of everyone working on the card. */
+  memberNames: string[];
   title: string;
 };
 
@@ -67,10 +79,11 @@ export type BoardSummary = {
   byStatus: Record<TaskStatusKey, number>;
   overdue: number;
   unassigned: number;
-  /** Who is on what right now (in progress or in review). */
-  workingOn: { who: string; title: string; status: TaskStatusKey; progress: number }[];
-  /** Best next cards to pick up: To do first, then backlog, by priority and due date. */
-  startNext: { title: string; priority: PriorityKey; who: string | null; due: string | null }[];
+  revision: number;
+  /** Who is on what right now (Working or Revision). */
+  workingOn: { who: string; title: string; status: TaskStatusKey; column: string; progress: number; due: string | null; overdue: boolean }[];
+  /** Best next To-do cards to pick up, by priority then deadline. */
+  startNext: { title: string; priority: PriorityKey; who: string | null; due: string | null; overdue: boolean }[];
   explanation: string;
 };
 
@@ -87,24 +100,23 @@ export function boardSummary(cards: BoardCard[], now: Date = new Date()): BoardS
     const w = weight[c.priority] ?? 2;
     weighted += taskProgress(c) * w;
     totalWeight += w;
-    if (c.status !== "DONE" && c.dueDate && new Date(c.dueDate) < now) overdue += 1;
-    if (c.status !== "DONE" && !c.assigneeName) unassigned += 1;
+    if (deadlineInfo(c.dueDate, c.status, now).overdue) overdue += 1;
+    if (c.status !== "DONE" && c.memberNames.length === 0) unassigned += 1;
   }
   const progress = totalWeight ? Math.round(weighted / totalWeight) : 0;
+  const who = (c: BoardCard) => (c.memberNames.length ? c.memberNames.join(", ") : null);
   const workingOn = cards
-    .filter((c) => c.status === "IN_PROGRESS" || c.status === "REVIEW")
-    .map((c) => ({ who: c.assigneeName || "Unassigned", title: c.title, status: c.status, progress: taskProgress(c) }));
-  const rank = (c: BoardCard) => (c.status === "TODO" ? 0 : 1) * 10 - (weight[c.priority] ?? 2);
+    .filter((c) => c.status === "IN_PROGRESS" || c.status === "REVISION")
+    .map((c) => ({ who: who(c) ?? "Unassigned", title: c.title, status: c.status, column: TASK_STATUS_LABEL[c.status], progress: taskProgress(c), due: iso(c.dueDate), overdue: deadlineInfo(c.dueDate, c.status, now).overdue }));
   const startNext = cards
-    .filter((c) => c.status === "TODO" || c.status === "BACKLOG")
-    .sort((a, b) => rank(a) - rank(b) || (iso(a.dueDate) ?? "9").localeCompare(iso(b.dueDate) ?? "9"))
+    .filter((c) => c.status === "TODO")
+    .sort((a, b) => (weight[b.priority] ?? 2) - (weight[a.priority] ?? 2) || (iso(a.dueDate) ?? "9").localeCompare(iso(b.dueDate) ?? "9"))
     .slice(0, 5)
-    .map((c) => ({ title: c.title, priority: c.priority, who: c.assigneeName ?? null, due: iso(c.dueDate) }));
-  const remaining = cards.length - byStatus.DONE;
+    .map((c) => ({ title: c.title, priority: c.priority, who: who(c), due: iso(c.dueDate), overdue: deadlineInfo(c.dueDate, c.status, now).overdue }));
   const explanation = cards.length
-    ? `${progress}% done, weighted by priority (urgent counts 4×, low 1×). ${byStatus.DONE} of ${cards.length} cards done, ${byStatus.IN_PROGRESS + byStatus.REVIEW} in progress or review, ${remaining - byStatus.IN_PROGRESS - byStatus.REVIEW} not started${overdue ? `, ${overdue} overdue` : ""}.`
+    ? `${progress}% done, weighted by priority (urgent counts 4×, low 1×). ${byStatus.DONE} of ${cards.length} cards completed, ${byStatus.IN_PROGRESS} working, ${byStatus.REVISION} in revision, ${byStatus.TODO} to-do${overdue ? `, ${overdue} overdue` : ""}.`
     : "No cards yet.";
-  return { progress, total: cards.length, byStatus, overdue, unassigned, workingOn, startNext, explanation };
+  return { progress, total: cards.length, byStatus, overdue, unassigned, revision: byStatus.REVISION, workingOn, startNext, explanation };
 }
 
 /**

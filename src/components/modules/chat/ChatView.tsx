@@ -48,7 +48,26 @@ export function ChatView({ rooms: initialRooms, people, isOwner, pending, compan
 
 /* ---------------- the user's own chats ---------------- */
 
-function Chats({ initialRooms, people, pending, company }: { initialRooms: Room[]; people: Person[]; pending: Pending[]; company: string }) {
+function Chats({ initialRooms, people: initialPeople, pending: initialPending, company }: { initialRooms: Room[]; people: Person[]; pending: Pending[]; company: string }) {
+  // The company list keeps itself current: new employees and accepted invitations appear on their own.
+  const [directory, setDirectory] = useState({ people: initialPeople, pending: initialPending });
+  const { people, pending } = directory;
+  useEffect(() => {
+    const load = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        setDirectory(await api<{ people: Person[]; pending: Pending[] }>("/api/v1/chat/people"));
+      } catch {
+        /* keep the list we have */
+      }
+    };
+    const t = window.setInterval(load, 15_000);
+    window.addEventListener("focus", load);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener("focus", load);
+    };
+  }, []);
   const [q, setQ] = useState("");
   const match = (text: string) => text.toLowerCase().includes(q.trim().toLowerCase());
   const [rooms, setRooms] = useState(initialRooms);

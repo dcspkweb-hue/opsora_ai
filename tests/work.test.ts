@@ -1,17 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardSummary, directKey, parseChecklist, taskProgress, ticketProgress } from "../src/modules/work/progress";
+import { TASK_STATUSES, TASK_STATUS_LABEL, boardSummary, deadlineInfo, directKey, parseChecklist, taskProgress, ticketProgress } from "../src/modules/work/progress";
 import { featureForApiPath, featureForPath } from "../src/config/features";
 
 test("task progress follows the column and the checklist", () => {
-  assert.equal(taskProgress({ status: "BACKLOG" }), 0);
   assert.equal(taskProgress({ status: "TODO" }), 5);
   assert.equal(taskProgress({ status: "IN_PROGRESS" }), 40);
   assert.equal(taskProgress({ status: "IN_PROGRESS", checklist: [{ text: "a", done: true }, { text: "b", done: false }] }), 50);
   assert.equal(taskProgress({ status: "IN_PROGRESS", checklist: [{ text: "a", done: true }] }), 80);
-  assert.equal(taskProgress({ status: "REVIEW" }), 85);
-  assert.equal(taskProgress({ status: "REVIEW", checklist: [{ text: "a", done: true }] }), 90);
+  assert.equal(taskProgress({ status: "REVISION" }), 70);
+  assert.equal(taskProgress({ status: "REVISION", checklist: [{ text: "a", done: true }] }), 90);
   assert.equal(taskProgress({ status: "DONE" }), 100);
+});
+
+test("deadline labels: overdue, due soon, and never overdue once completed", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  assert.equal(deadlineInfo("2026-12-17T12:00:00Z", "IN_PROGRESS", now).overdue, true);
+  assert.equal(deadlineInfo("2026-12-17T12:00:00Z", "DONE", now).overdue, false);
+  assert.equal(deadlineInfo("2026-12-19T12:00:00Z", "TODO", now).dueSoon, true);
+  assert.equal(deadlineInfo("2026-12-19T12:00:00Z", "TODO", now).daysLeft, 1);
+  assert.deepEqual(deadlineInfo(null, "TODO", now), { due: null, daysLeft: null, overdue: false, dueSoon: false });
 });
 
 test("bad checklist JSON is ignored, never trusted", () => {
@@ -24,21 +32,29 @@ test("board progress is weighted by priority and lists who and what next", () =>
   const now = new Date("2026-12-18T12:00:00Z");
   const s = boardSummary(
     [
-      { title: "A", status: "DONE", priority: "URGENT", assigneeName: "Sara" },
-      { title: "B", status: "TODO", priority: "LOW", assigneeName: null, dueDate: "2026-12-01" },
-      { title: "C", status: "IN_PROGRESS", priority: "MEDIUM", assigneeName: "Ali" },
-      { title: "D", status: "BACKLOG", priority: "HIGH", assigneeName: null },
+      { title: "A", status: "DONE", priority: "URGENT", memberNames: ["Sara"] },
+      { title: "B", status: "TODO", priority: "LOW", memberNames: [], dueDate: "2026-12-01" },
+      { title: "C", status: "IN_PROGRESS", priority: "MEDIUM", memberNames: ["Ali", "Zara"] },
+      { title: "D", status: "TODO", priority: "HIGH", memberNames: [] },
+      { title: "E", status: "REVISION", priority: "LOW", memberNames: ["Omar"] },
     ],
     now,
   );
-  // (100*4 + 5*1 + 40*2 + 0*3) / 10 = 48.5 → 49
-  assert.equal(s.progress, 49);
+  // (100*4 + 5*1 + 40*2 + 5*3 + 70*1) / 11 = 51.8 → 52
+  assert.equal(s.progress, 52);
   assert.equal(s.byStatus.DONE, 1);
+  assert.equal(s.revision, 1);
   assert.equal(s.overdue, 1);
   assert.equal(s.unassigned, 2);
-  assert.deepEqual(s.workingOn.map((w) => w.who), ["Ali"]);
-  assert.equal(s.startNext[0].title, "B"); // To do comes before backlog
+  assert.deepEqual(s.workingOn.map((w) => [w.who, w.column]), [["Ali, Zara", "Working"], ["Omar", "Revision"]]);
+  assert.equal(s.startNext[0].title, "D"); // higher priority first
+  assert.equal(s.startNext[1].overdue, true);
   assert.equal(boardSummary([]).progress, 0);
+});
+
+test("column names match what people and Ora read", () => {
+  assert.deepEqual([...TASK_STATUSES], ["TODO", "IN_PROGRESS", "DONE", "REVISION"]);
+  assert.deepEqual(TASK_STATUSES.map((k) => TASK_STATUS_LABEL[k]), ["To-do", "Working", "Completed", "Revision"]);
 });
 
 test("ticket progress", () => {

@@ -447,7 +447,7 @@ const tools: Tool[] = [
     label: "Checked your tasks",
     access: "self",
     feature: "tasks",
-    description: "Task cards assigned to the user that are not done yet, with board, status, priority, due date and progress %.",
+    description: "Task cards the user is a member of that aren't completed: board, column (To-do, Working, Revision), priority, deadline, daysLeft, overdue, members and progress %.",
     schema: obj({}),
     run: async (_i, { session }) => myOpenCards(session),
   },
@@ -457,7 +457,7 @@ const tools: Tool[] = [
     access: "self",
     feature: "tasks",
     description:
-      "Progress of task boards the user can see: % complete (weighted by priority), cards per column, overdue and unassigned counts, who is working on what, and which cards to start next. Includes 'explanation' of how the % was calculated. Leave query empty for all boards.",
+      "Task boards the user can see. Columns are To-do, Working, Completed and Revision (sent back for changes). Returns % complete (weighted by priority) with an 'explanation', cards per column (byStatus keys TODO, IN_PROGRESS=Working, DONE=Completed, REVISION), overdue and no-member counts, who is working on what, which To-do cards to start next, and every card with its column, priority, deadline, daysLeft, overdue flag, members and progress. Leave query empty for all boards.",
     schema: obj({ query: str("Part of the board name (optional)") }),
     run: async (i, { session }) => {
       const rows = await boardProgressByName(session, typeof i.query === "string" ? i.query.slice(0, 80) : "");

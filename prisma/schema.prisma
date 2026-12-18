@@ -193,7 +193,7 @@ model User {
   courseEnrollments       CourseEnrollment[]
   taskBoardsCreated       TaskBoard[]          @relation("TaskBoardCreator")
   taskBoardMemberships    TaskBoardMember[]
-  tasksAssigned           TaskCard[]           @relation("TaskAssignee")
+  taskCardMemberships     TaskCardMember[]
   tasksCreated            TaskCard[]           @relation("TaskCreator")
   chatRoomsCreated        ChatRoom[]           @relation("ChatRoomCreator")
   chatMemberships         ChatMember[]
@@ -886,12 +886,12 @@ model Lead {
 
 // ─────────────────────────── Tasks (Trello-style boards) ───────────────────────────
 
+/// Board columns, in order: To-do → Working → Completed → Revision (sent back for changes).
 enum TaskStatus {
-  BACKLOG
   TODO
   IN_PROGRESS
-  REVIEW
   DONE
+  REVISION
 }
 
 enum WorkPriority {
@@ -942,8 +942,6 @@ model TaskCard {
   description String?
   status      TaskStatus   @default(TODO)
   priority    WorkPriority @default(MEDIUM)
-  assigneeId  String?
-  assignee    User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdById String?
   createdBy   User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
   dueDate     DateTime?
@@ -956,9 +954,23 @@ model TaskCard {
   updatedAt   DateTime     @updatedAt
 
   tickets Ticket[]
+  /// Everyone working on this card.
+  members TaskCardMember[]
 
   @@index([boardId, status, position])
-  @@index([companyId, assigneeId, status])
+  @@index([companyId, status])
+}
+
+model TaskCardMember {
+  id      String   @id @default(cuid())
+  cardId  String
+  card    TaskCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedAt DateTime @default(now())
+
+  @@unique([cardId, userId])
+  @@index([userId])
 }
 
 // ─────────────────────────── Organisation chat ───────────────────────────
