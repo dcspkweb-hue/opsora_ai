@@ -85,7 +85,6 @@ export function AutomationsView() {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs text-white/65">Guardrails: pay, discipline and termination always need a human. Every AI action is logged with its reason.</p>
       </GlassCard>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="New automation">

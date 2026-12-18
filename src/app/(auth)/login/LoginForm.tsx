@@ -8,12 +8,6 @@ import { z } from "zod";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 
-const demo = [
-  "owner@demo.pk",
-  "manager@demo.pk",
-  "employee@demo.pk",
-];
-
 const loginSchema = z.object({
   email: z
     .string()
@@ -35,7 +29,7 @@ type FormErrors = {
 export function LoginForm() {
   const router = useRouter();
 
-  const [email, setEmail] = useState("manager@demo.pk");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -132,7 +126,7 @@ export function LoginForm() {
           className={field}
           type="email"
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder="email@example.com"
           value={email}
           onChange={(e) => updateEmail(e.target.value)}
           maxLength={254}
@@ -207,29 +201,6 @@ export function LoginForm() {
         {busy ? "Signing in..." : "Sign in"}
         <ArrowRight size={16} />
       </Button>
-
-      <div className="border-t border-white/10 pt-4">
-        <p className="mb-2 text-xs text-white/65">
-          Demo accounts (after running the seed) · password Opsora@123
-        </p>
-
-        <div className="flex flex-wrap gap-2">
-          {demo.map((d) => (
-            <button
-              type="button"
-              key={d}
-              disabled={busy}
-              onClick={() => updateEmail(d)}
-              className={`rounded-full px-3 py-1 text-xs transition ${email === d
-                ? "bg-gold-400 font-semibold text-navy-900"
-                : "glass-inset text-white/80 hover:text-white"
-                }`}
-            >
-              {d.split("@")[0]}
-            </button>
-          ))}
-        </div>
-      </div>
 
       <div className="border-t border-white/10 pt-4 text-center">
         <p className="text-sm text-white/70">

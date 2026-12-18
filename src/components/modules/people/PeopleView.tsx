@@ -349,7 +349,6 @@ export function PeopleView({
                         }
                       />
                       <Info label="EOBI (employee 1%)" value="Calculated on payroll run" />
-                      <p className="text-xs text-white/65">Payroll &amp; compliance engine (EOBI, PESSI/SESSI, WHT) arrives in phase 3.</p>
                     </>
                   ) : (
                     <p className="text-white/70">Only admins can see pay.</p>
