@@ -16,6 +16,8 @@ const base: [string, string, string, string, string, Person["status"], number, n
 
 export const peopleDemo: Person[] = base.map(([name, jobTitle, branch, department, joined, status, salaryPKR, attendance, rating], i) => ({
   id: `p${i + 1}`,
+  workScheduleId: null,
+  attendancePolicyId: null,
   name,
   jobTitle,
   branch,

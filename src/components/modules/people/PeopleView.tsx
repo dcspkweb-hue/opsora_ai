@@ -22,8 +22,16 @@ const profileTabs = [
   { id: "job-description", label: "Job Description" },
 ] as const;
 
-const getProfileTabs = (canSeePay: boolean) =>
-  profileTabs.filter((tab) => tab.id !== "pay" || canSeePay);
+const getProfileTabs = (
+  canSeePay: boolean,
+  canManageAttendanceSettings: boolean,
+) =>
+  [
+    ...profileTabs.filter((tab) => tab.id !== "pay" || canSeePay),
+    ...(canManageAttendanceSettings
+      ? [{ id: "attendance" as const, label: "Attendance" }]
+      : []),
+  ];
 
 const statusTone = { Active: "green", "On leave": "gold", Probation: "navy", Exited: "red" } as const;
 
@@ -47,12 +55,30 @@ type JobDescription = {
   publishedAt: string | null;
 };
 
+type AttendanceSettingsOptions = {
+  defaultWorkScheduleId: string | null;
+  defaultAttendancePolicyId: string | null;
+  workSchedules: {
+    id: string;
+    name: string;
+    isActive: boolean;
+  }[];
+  attendancePolicies: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    gracePeriodMinutes: number;
+    earlyDepartureGraceMinutes: number;
+  }[];
+};
+
 export function PeopleView({
   people: initial,
   leave: initialLeave,
   canSeePay = true,
   canManageLeave,
   canManageEmployees,
+  canManageAttendanceSettings,
   locations,
   departments,
 }: {
@@ -61,6 +87,7 @@ export function PeopleView({
   canSeePay?: boolean;
   canManageLeave: boolean;
   canManageEmployees: boolean;
+  canManageAttendanceSettings: boolean;
   locations: OrganizationOption[];
   departments: OrganizationOption[];
 }) {
@@ -72,7 +99,9 @@ export function PeopleView({
   const [branch, setBranch] = useState("All");
   const [dept, setDept] = useState("All");
   const [selectedId, setSelectedId] = useState(initial[0]?.id);
-  const [ptab, setPtab] = useState<(typeof profileTabs)[number]["id"]>("overview");
+  const [ptab, setPtab] = useState<
+    (typeof profileTabs)[number]["id"] | "attendance"
+  >("overview");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [decidingId, setDecidingId] = useState<string | null>(null);
@@ -80,6 +109,14 @@ export function PeopleView({
   const [jobDescription, setJobDescription] = useState<JobDescription | null>(null);
   const [jdLoading, setJdLoading] = useState(false);
   const [jdError, setJdError] = useState("");
+  const [attendanceOptions, setAttendanceOptions] =
+    useState<AttendanceSettingsOptions | null>(null);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceSaving, setAttendanceSaving] = useState(false);
+  const [attendanceError, setAttendanceError] = useState("");
+  const [attendanceSuccess, setAttendanceSuccess] = useState("");
+  const [selectedWorkScheduleId, setSelectedWorkScheduleId] = useState("");
+  const [selectedAttendancePolicyId, setSelectedAttendancePolicyId] = useState("");
 
   const branches = useMemo(() => ["All", ...new Set(people.map((p) => p.branch))], [people]);
   const depts = useMemo(() => ["All", ...new Set(people.map((p) => p.department))], [people]);
@@ -138,6 +175,53 @@ export function PeopleView({
     };
   }, [selected?.id, ptab]);
 
+  useEffect(() => {
+    if (!selected || ptab !== "attendance" || !canManageAttendanceSettings) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadAttendanceSettings() {
+      setAttendanceLoading(true);
+      setAttendanceError("");
+      setAttendanceSuccess("");
+      setAttendanceOptions(null);
+
+      setSelectedWorkScheduleId(selected.workScheduleId ?? "");
+      setSelectedAttendancePolicyId(selected.attendancePolicyId ?? "");
+
+      try {
+        const response = await fetch("/api/v1/settings/attendance");
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to load attendance settings.");
+        }
+
+        if (!cancelled) {
+          setAttendanceOptions(result);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAttendanceError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load attendance settings.",
+          );
+        }
+      } finally {
+        if (!cancelled) setAttendanceLoading(false);
+      }
+    }
+
+    loadAttendanceSettings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, ptab, canManageAttendanceSettings]);
+
   const decide = async (
     id: string,
     status: LeaveRequest["status"],
@@ -185,6 +269,59 @@ export function PeopleView({
       );
     } finally {
       setDecidingId(null);
+    }
+  };
+
+  const saveAttendanceSettings = async () => {
+    if (!selected || attendanceSaving) return;
+
+    setAttendanceSaving(true);
+    setAttendanceError("");
+    setAttendanceSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/v1/employees/${encodeURIComponent(selected.id)}/attendance-settings`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            workScheduleId: selectedWorkScheduleId || null,
+            attendancePolicyId: selectedAttendancePolicyId || null,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to save attendance settings.");
+      }
+
+      setPeople((current) =>
+        current.map((person) =>
+          person.id === selected.id
+            ? {
+              ...person,
+              workScheduleId: selectedWorkScheduleId || null,
+              attendancePolicyId: selectedAttendancePolicyId || null,
+            }
+            : person,
+        ),
+      );
+
+      setAttendanceSuccess("Attendance settings saved successfully.");
+      toast("Attendance settings updated");
+    } catch (error) {
+      setAttendanceError(
+        error instanceof Error
+          ? error.message
+          : "Unable to save attendance settings.",
+      );
+    } finally {
+      setAttendanceSaving(false);
     }
   };
 
@@ -295,7 +432,7 @@ export function PeopleView({
               </div>
               {/* <Tabs tabs={profileTabs} value={ptab} onChange={setPtab} /> */}
               <Tabs
-                tabs={getProfileTabs(canSeePay)}
+                tabs={getProfileTabs(canSeePay, canManageAttendanceSettings)}
                 value={ptab}
                 onChange={setPtab}
               />
@@ -353,6 +490,80 @@ export function PeopleView({
                   ) : (
                     <p className="text-white/70">Only admins can see pay.</p>
                   )}
+                </div>
+              )}
+              {ptab === "attendance" && canManageAttendanceSettings && (
+                <div className="space-y-4 text-sm">
+                  {attendanceLoading ? (
+                    <p className="text-white/55">Loading attendance settings…</p>
+                  ) : attendanceError && !attendanceOptions ? (
+                    <p className="text-red-300">{attendanceError}</p>
+                  ) : attendanceOptions ? (
+                    <>
+                      <div className="space-y-1">
+                        <label className="text-xs text-white/60">Work schedule</label>
+                        <Select
+                          aria-label="Work schedule"
+                          value={selectedWorkScheduleId}
+                          onChange={(e) => setSelectedWorkScheduleId(e.target.value)}
+                          className="w-full"
+                        >
+                          <option value="">Company default</option>
+                          {attendanceOptions.workSchedules
+                            .filter((schedule) => schedule.isActive)
+                            .map((schedule) => (
+                              <option key={schedule.id} value={schedule.id}>
+                                {schedule.name}
+                                {schedule.id === attendanceOptions.defaultWorkScheduleId
+                                  ? " (Default)"
+                                  : ""}
+                              </option>
+                            ))}
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs text-white/60">Attendance policy</label>
+                        <Select
+                          aria-label="Attendance policy"
+                          value={selectedAttendancePolicyId}
+                          onChange={(e) => setSelectedAttendancePolicyId(e.target.value)}
+                          className="w-full"
+                        >
+                          <option value="">Company default</option>
+                          {attendanceOptions.attendancePolicies
+                            .filter((policy) => policy.isActive)
+                            .map((policy) => (
+                              <option key={policy.id} value={policy.id}>
+                                {policy.name}
+                                {policy.id === attendanceOptions.defaultAttendancePolicyId
+                                  ? " (Default)"
+                                  : ""}
+                              </option>
+                            ))}
+                        </Select>
+                      </div>
+
+                      <p className="text-xs text-white/45">
+                        Company default means this employee inherits the company&apos;s default settings.
+                      </p>
+
+                      {attendanceError && (
+                        <p className="text-red-300">{attendanceError}</p>
+                      )}
+                      {attendanceSuccess && (
+                        <p className="text-emerald-300">{attendanceSuccess}</p>
+                      )}
+
+                      <Button
+                        className="w-full"
+                        onClick={saveAttendanceSettings}
+                        disabled={attendanceSaving}
+                      >
+                        {attendanceSaving ? "Saving…" : "Save attendance settings"}
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               )}
               {canManageEmployees && (
@@ -614,6 +825,8 @@ function AddEmployee({
 
       const person: Person = {
         id: result.id,
+        workScheduleId: null,
+        attendancePolicyId: null,
         name: `${result.firstName} ${result.lastName}`.trim(),
         jobTitle: result.jobTitle ?? "Not specified",
         branch:

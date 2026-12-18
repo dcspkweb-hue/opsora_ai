@@ -1,7 +1,7 @@
 import type { ModuleKey } from "./brand";
 
 export type NavItem = { href: string; label: string; icon: IconName; module?: ModuleKey; managerOnly?: boolean };
-export type IconName = "home" | "calendar" | "users" | "chart" | "cap" | "megaphone" | "heart" | "bolt" | "settings" | "kanban" | "chat" | "ticket";
+export type IconName = "home" | "calendar" | "users" | "chart" | "cap" | "megaphone" | "heart" | "bolt" | "settings" | "kanban" | "chat" | "ticket" | "clock";
 
 /** Sidebar navigation. Grouped like the reference design (main / modules / workspace). */
 export const navigation: { title?: string; items: NavItem[] }[] = [
@@ -10,6 +10,7 @@ export const navigation: { title?: string; items: NavItem[] }[] = [
     title: "Modules",
     items: [
       { href: "/shifts", label: "Shifts", icon: "calendar", module: "shifts" },
+      { href: "/attendance", label: "Attendance", icon: "clock", module: "shifts" },
       { href: "/people", label: "People", icon: "users", module: "people" },
       { href: "/insights", label: "Insights", icon: "chart", module: "insights", managerOnly: true },
       { href: "/academy", label: "Academy", icon: "cap", module: "academy" },

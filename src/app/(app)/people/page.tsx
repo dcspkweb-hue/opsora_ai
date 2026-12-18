@@ -124,6 +124,8 @@ export default async function PeoplePage() {
 
   const people: Person[] = employees.map((employee) => ({
     id: employee.id,
+    workScheduleId: employee.workScheduleId,
+    attendancePolicyId: employee.attendancePolicyId,
     name: `${employee.firstName} ${employee.lastName}`.trim(),
     jobTitle: employee.jobTitle ?? "Not specified",
     branch: employee.location?.name ?? "Not assigned",
@@ -180,6 +182,7 @@ export default async function PeoplePage() {
         canSeePay={canSeePay}
         canManageLeave={canManageLeave}
         canManageEmployees={["OWNER", "ADMIN", "MANAGER"].includes(session.role)}
+        canManageAttendanceSettings={["OWNER", "ADMIN"].includes(session.role)}
         locations={locations}
         departments={departments}
       />

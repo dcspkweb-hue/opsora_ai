@@ -24,6 +24,7 @@ async function processOnePunch(punchId: string) {
                     deviceId: true,
                     pin: true,
                     occurredAt: true,
+                    punchType: true,
                     status: true,
                 },
             });
@@ -52,6 +53,50 @@ async function processOnePunch(punchId: string) {
 
             if (!mapping) {
                 // Keep unmapped PINs pending for an administrator.
+                // Create one exception per punch, even if polling repeats.
+                const created = await tx.attendanceException.createMany({
+                    data: [{
+                        companyId: punch.companyId,
+                        biometricPunchId: punch.id,
+                        type: "UNMAPPED_BIOMETRIC_PUNCH",
+                        status: "OPEN",
+                        dedupeKey: `biometric-punch:${punch.id}:UNMAPPED_BIOMETRIC_PUNCH`,
+                        occurredAt: punch.occurredAt,
+                        description: `Biometric PIN ${punch.pin} is not mapped to an employee.`,
+                    }],
+                    skipDuplicates: true,
+                });
+
+                if (created.count === 1) {
+                    const exception = await tx.attendanceException.findUnique({
+                        where: {
+                            companyId_dedupeKey: {
+                                companyId: punch.companyId,
+                                dedupeKey: `biometric-punch:${punch.id}:UNMAPPED_BIOMETRIC_PUNCH`,
+                            },
+                        },
+                        select: { id: true },
+                    });
+
+                    if (!exception) {
+                        throw new Error("Created attendance exception could not be found.");
+                    }
+
+                    await tx.auditLog.create({
+                        data: {
+                            companyId: punch.companyId,
+                            action: "attendance.exception.create",
+                            entity: "AttendanceException",
+                            entityId: exception.id,
+                            after: {
+                                type: "UNMAPPED_BIOMETRIC_PUNCH",
+                                biometricPunchId: punch.id,
+                                pin: punch.pin,
+                            },
+                        },
+                    });
+                }
+
                 return "unmapped" as const;
             }
 
@@ -82,6 +127,93 @@ async function processOnePunch(punchId: string) {
                 return "ignored" as const;
             }
 
+            const isClockIn = punch.punchType === "0" || punch.punchType === "4";
+            const isClockOut = punch.punchType === "1" || punch.punchType === "5";
+
+            const flagInvalidPunch = async (reason: string) => {
+                const dedupeKey = `biometric-punch:${punch.id}:INVALID_BIOMETRIC_PUNCH`;
+
+                await tx.biometricPunch.update({
+                    where: { id: punch.id },
+                    data: {
+                        status: "IGNORED",
+                        errorMessage: reason,
+                        processedAt: new Date(),
+                    },
+                });
+
+                const created = await tx.attendanceException.createMany({
+                    data: [{
+                        companyId: punch.companyId,
+                        employeeId,
+                        biometricPunchId: punch.id,
+                        type: "INVALID_BIOMETRIC_PUNCH",
+                        status: "OPEN",
+                        dedupeKey,
+                        occurredAt: punch.occurredAt,
+                        description: `${reason} Attendance was not changed.`,
+                    }],
+                    skipDuplicates: true,
+                });
+
+                if (created.count === 1) {
+                    const exception = await tx.attendanceException.findUnique({
+                        where: {
+                            companyId_dedupeKey: {
+                                companyId: punch.companyId,
+                                dedupeKey,
+                            },
+                        },
+                        select: { id: true },
+                    });
+
+                    if (!exception) {
+                        throw new Error("Created attendance exception could not be found.");
+                    }
+
+                    await tx.auditLog.create({
+                        data: {
+                            companyId: punch.companyId,
+                            action: "attendance.exception.create",
+                            entity: "AttendanceException",
+                            entityId: exception.id,
+                            after: {
+                                type: "INVALID_BIOMETRIC_PUNCH",
+                                biometricPunchId: punch.id,
+                                employeeId,
+                                state: punch.punchType,
+                                reason,
+                            },
+                        },
+                    });
+                }
+
+                return "ignored" as const;
+            };
+
+            if (!isClockIn && !isClockOut) {
+                return flagInvalidPunch(
+                    `Unsupported K40 attendance state: ${punch.punchType ?? "missing"}.`,
+                );
+            }
+
+            const employeeSettings = await tx.employee.findFirst({
+                where: {
+                    id: employeeId,
+                    companyId: punch.companyId,
+                },
+                select: {
+                    attendancePolicy: {
+                        select: {
+                            gracePeriodMinutes: true,
+                        },
+                    },
+                },
+            });
+
+            const gracePeriodMinutes =
+                employeeSettings?.attendancePolicy?.gracePeriodMinutes ?? 0;
+
             const openAttendance = await tx.attendance.findFirst({
                 where: {
                     companyId: punch.companyId,
@@ -110,6 +242,11 @@ async function processOnePunch(punchId: string) {
                     return "ignored" as const;
                 }
 
+                if (isClockIn) {
+                    return flagInvalidPunch(
+                        "Check-in received while an attendance session is already open.",
+                    );
+                }
                 const updated = await tx.attendance.updateMany({
                     where: {
                         id: openAttendance.id,
@@ -175,6 +312,12 @@ async function processOnePunch(punchId: string) {
                 return "ignored" as const;
             }
 
+            if (isClockOut) {
+                return flagInvalidPunch(
+                    "Check-out received without an open attendance session.",
+                );
+            }
+
             const activeShift = await tx.shift.findFirst({
                 where: {
                     companyId: punch.companyId,
@@ -190,7 +333,7 @@ async function processOnePunch(punchId: string) {
                 },
             });
 
-            const gracePeriodMs = 5 * 60 * 1000;
+            const gracePeriodMs = gracePeriodMinutes * 60 * 1000;
 
             const minutesLate = activeShift
                 ? Math.max(
@@ -216,6 +359,56 @@ async function processOnePunch(punchId: string) {
                 },
                 select: { id: true },
             });
+
+            if (!activeShift) {
+                const dedupeKey = `attendance:${attendance.id}:UNSCHEDULED_ATTENDANCE`;
+
+                const created = await tx.attendanceException.createMany({
+                    data: [{
+                        companyId: punch.companyId,
+                        employeeId,
+                        attendanceId: attendance.id,
+                        biometricPunchId: punch.id,
+                        type: "UNSCHEDULED_ATTENDANCE",
+                        status: "OPEN",
+                        dedupeKey,
+                        occurredAt: punch.occurredAt,
+                        description: "Attendance was recorded without a matching scheduled shift.",
+                    }],
+                    skipDuplicates: true,
+                });
+
+                if (created.count === 1) {
+                    const exception = await tx.attendanceException.findUnique({
+                        where: {
+                            companyId_dedupeKey: {
+                                companyId: punch.companyId,
+                                dedupeKey,
+                            },
+                        },
+                        select: { id: true },
+                    });
+
+                    if (!exception) {
+                        throw new Error("Created attendance exception could not be found.");
+                    }
+
+                    await tx.auditLog.create({
+                        data: {
+                            companyId: punch.companyId,
+                            action: "attendance.exception.create",
+                            entity: "AttendanceException",
+                            entityId: exception.id,
+                            after: {
+                                type: "UNSCHEDULED_ATTENDANCE",
+                                attendanceId: attendance.id,
+                                employeeId,
+                                biometricPunchId: punch.id,
+                            },
+                        },
+                    });
+                }
+            }
 
             await tx.biometricPunch.update({
                 where: { id: punch.id },
@@ -297,15 +490,82 @@ export async function processPendingBiometricPunches(
                     error,
                 );
 
-                await db.biometricPunch.updateMany({
-                    where: {
-                        id: item.id,
-                        status: "PENDING",
-                    },
-                    data: {
-                        status: "FAILED",
-                        errorMessage: "Attendance processing failed. Check server logs.",
-                    },
+                const failedAt = new Date();
+
+                await db.$transaction(async (tx) => {
+                    const updated = await tx.biometricPunch.updateMany({
+                        where: {
+                            id: item.id,
+                            status: "PENDING",
+                        },
+                        data: {
+                            status: "FAILED",
+                            errorMessage: "Attendance processing failed. Check server logs.",
+                        },
+                    });
+
+                    if (updated.count !== 1) {
+                        return;
+                    }
+
+                    const punch = await tx.biometricPunch.findUnique({
+                        where: { id: item.id },
+                        select: {
+                            id: true,
+                            companyId: true,
+                            pin: true,
+                            occurredAt: true,
+                        },
+                    });
+
+                    if (!punch) {
+                        throw new Error("Failed biometric punch could not be found.");
+                    }
+
+                    const dedupeKey = `biometric-punch:${punch.id}:FAILED_BIOMETRIC_PUNCH`;
+
+                    const created = await tx.attendanceException.createMany({
+                        data: [{
+                            companyId: punch.companyId,
+                            biometricPunchId: punch.id,
+                            type: "FAILED_BIOMETRIC_PUNCH",
+                            status: "OPEN",
+                            dedupeKey,
+                            occurredAt: punch.occurredAt,
+                            description: `Biometric punch processing failed for PIN ${punch.pin}. Check server logs.`,
+                        }],
+                        skipDuplicates: true,
+                    });
+
+                    if (created.count === 1) {
+                        const exception = await tx.attendanceException.findUnique({
+                            where: {
+                                companyId_dedupeKey: {
+                                    companyId: punch.companyId,
+                                    dedupeKey,
+                                },
+                            },
+                            select: { id: true },
+                        });
+
+                        if (!exception) {
+                            throw new Error("Created attendance exception could not be found.");
+                        }
+
+                        await tx.auditLog.create({
+                            data: {
+                                companyId: punch.companyId,
+                                action: "attendance.exception.create",
+                                entity: "AttendanceException",
+                                entityId: exception.id,
+                                after: {
+                                    type: "FAILED_BIOMETRIC_PUNCH",
+                                    biometricPunchId: punch.id,
+                                    pin: punch.pin,
+                                },
+                            },
+                        });
+                    }
                 });
 
                 summary.failed++;

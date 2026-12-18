@@ -1,0 +1,709 @@
+
+"use client";
+
+import { GlassCard } from "@/components/ui/GlassCard";
+import { Stat } from "@/components/ui/kit";
+import type { AttendanceRecordsData } from "@/modules/attendance/types";
+import { CalendarDays } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Filter, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/primitives";
+import { Field, Input, Select, Tabs, useToast } from "@/components/ui/kit";
+
+type AttendanceEmployee = {
+    id: string;
+    firstName: string;
+    lastName: string;
+};
+
+type AttendanceViewProps = {
+    data: AttendanceRecordsData;
+    timezone: string;
+    employees: AttendanceEmployee[];
+};
+
+type AttendanceExceptionStatus =
+    | "OPEN"
+    | "UNDER_REVIEW"
+    | "RESOLVED"
+    | "DISMISSED";
+
+type AttendanceException = {
+    id: string;
+    type:
+    | "UNSCHEDULED_ATTENDANCE"
+    | "MISSING_CLOCK_OUT"
+    | "UNMAPPED_BIOMETRIC_PUNCH"
+    | "FAILED_BIOMETRIC_PUNCH"
+    | "INVALID_BIOMETRIC_PUNCH"
+    | "OUTSIDE_SCHEDULE"
+    | "EARLY_DEPARTURE"
+    | "INCOMPLETE_ATTENDANCE";
+    status: AttendanceExceptionStatus;
+    description: string | null;
+    occurredAt: string;
+    resolutionNote: string | null;
+    employee: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        email: string | null;
+        location: { id: string; name: string } | null;
+    } | null;
+    attendance: {
+        id: string;
+        clockIn: string;
+        clockOut: string | null;
+        source: string;
+    } | null;
+    shift: {
+        id: string;
+        startsAt: string;
+        endsAt: string;
+        status: string;
+    } | null;
+    biometricPunch: {
+        id: string;
+        pin: string;
+        occurredAt: string;
+        status: string;
+        errorMessage: string | null;
+    } | null;
+    resolvedByUser: {
+        id: string;
+        name: string;
+    } | null;
+};
+
+export function AttendanceView({
+    data,
+    timezone,
+    employees,
+}: AttendanceViewProps) {
+
+    const router = useRouter();
+    const toast = useToast();
+    const [activeTab, setActiveTab] = useState<"records" | "exceptions">("records");
+
+    const [exceptions, setExceptions] = useState<AttendanceException[]>([]);
+    const [exceptionStatus, setExceptionStatus] = useState("");
+    const [exceptionType, setExceptionType] = useState("");
+    const [exceptionsLoading, setExceptionsLoading] = useState(false);
+    const [updatingExceptionId, setUpdatingExceptionId] = useState<string | null>(null);
+    const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
+
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const [employeeId, setEmployeeId] = useState("");
+    const [source, setSource] = useState("");
+
+    const [recordsData, setRecordsData] = useState(data);
+    const [loading, setLoading] = useState(false);
+
+    const getZonedDayStart = (dateKey: string) => {
+        const [year, month, day] = dateKey.split("-").map(Number);
+        const target = Date.UTC(year, month - 1, day);
+
+        let low = target - 36 * 60 * 60 * 1000;
+        let high = target + 36 * 60 * 60 * 1000;
+
+        const getKey = (value: number) =>
+            new Intl.DateTimeFormat("en-CA", {
+                timeZone: timezone,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+            }).format(new Date(value));
+
+        while (getKey(low) >= dateKey) low -= 86400000;
+        while (getKey(high) < dateKey) high += 86400000;
+
+        while (high - low > 1) {
+            const mid = Math.floor((low + high) / 2);
+            if (getKey(mid) >= dateKey) high = mid;
+            else low = mid;
+        }
+
+        return new Date(high).toISOString();
+    };
+
+
+    const applyFilters = async () => {
+        if (from && to && from > to) {
+            console.error("Start date must be before or equal to end date.");
+            return;
+        }
+
+        setLoading(true);
+
+        try {
+            const params = new URLSearchParams();
+
+            if (from) {
+                params.set("from", getZonedDayStart(from));
+            }
+
+            if (to) {
+                const [year, month, day] = to.split("-").map(Number);
+                const nextDate = new Date(Date.UTC(year, month - 1, day + 1));
+                const nextDateKey = [
+                    nextDate.getUTCFullYear(),
+                    String(nextDate.getUTCMonth() + 1).padStart(2, "0"),
+                    String(nextDate.getUTCDate()).padStart(2, "0"),
+                ].join("-");
+
+                params.set("to", getZonedDayStart(nextDateKey));
+            }
+
+            if (employeeId) params.set("employeeId", employeeId);
+            if (source) params.set("source", source);
+
+            params.set("page", "1");
+            params.set("limit", "25");
+
+            const response = await fetch(
+                `/api/v1/attendance?${params.toString()}`,
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.error || "Could not load attendance.");
+            }
+
+            setRecordsData(result);
+        } catch (error) {
+            console.error("Attendance filter error:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const loadExceptions = async (
+        status = exceptionStatus,
+        type = exceptionType,
+    ) => {
+        setExceptionsLoading(true);
+
+        try {
+            const params = new URLSearchParams();
+
+            if (status) params.set("status", status);
+            if (type) params.set("type", type);
+
+            params.set("limit", "50");
+
+            const response = await fetch(
+                `/api/v1/attendance/exceptions?${params.toString()}`,
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Could not load attendance exceptions.",
+                );
+            }
+
+            setExceptions(result);
+        } catch (error) {
+            const message =
+                error instanceof Error
+                    ? error.message
+                    : "Could not load attendance exceptions.";
+
+            console.error("Attendance exceptions error:", error);
+            toast(message);
+        } finally {
+            setExceptionsLoading(false);
+        }
+    };
+
+    const updateException = async (
+        exceptionId: string,
+        status: "UNDER_REVIEW" | "RESOLVED" | "DISMISSED",
+    ) => {
+        setUpdatingExceptionId(exceptionId);
+
+        try {
+            const response = await fetch(
+                `/api/v1/attendance/exceptions/${exceptionId}`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        status,
+                        resolutionNote:
+                            status === "RESOLVED" || status === "DISMISSED"
+                                ? resolutionNotes[exceptionId]?.trim() || undefined
+                                : undefined,
+                    }),
+                },
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Could not update attendance exception.",
+                );
+            }
+
+            await loadExceptions();
+            toast("Attendance exception updated successfully.");
+        } catch (error) {
+            const message =
+                error instanceof Error
+                    ? error.message
+                    : "Could not update attendance exception.";
+
+            console.error("Update attendance exception error:", error);
+            toast(message);
+        } finally {
+            setUpdatingExceptionId(null);
+        }
+    };
+
+    const formatTime = (date: Date | string | null) => {
+        if (!date) return "—";
+
+        return new Intl.DateTimeFormat("en-PK", {
+            timeZone: timezone,
+            dateStyle: "medium",
+            timeStyle: "short",
+        }).format(new Date(date));
+    };
+
+    const totalRecords = recordsData.pagination.total;
+    const currentlyClockedIn = recordsData.records.filter(
+        (record) => !record.clockOut,
+    ).length;
+    const lateRecords = recordsData.records.filter(
+        (record) => record.minutesLate > 0,
+    ).length;
+
+    return (
+        <div className="space-y-6">
+            <Tabs
+                tabs={[
+                    { id: "records", label: "Attendance records" },
+                    { id: "exceptions", label: "Exceptions" },
+                ]}
+                value={activeTab}
+                onChange={(tab) => {
+                    setActiveTab(tab);
+
+                    if (tab === "exceptions") {
+                        void loadExceptions();
+                    }
+                }}
+            />
+
+            {activeTab === "records" && (
+                <>
+                    <GlassCard
+                        title="Filter attendance"
+                        icon={<Filter size={15} />}
+                    >
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                            <Field label="From date">
+                                <Input
+                                    type="date"
+                                    value={from}
+                                    max={to || undefined}
+                                    onChange={(e) => setFrom(e.target.value)}
+                                />
+                            </Field>
+
+                            <Field label="To date">
+                                <Input
+                                    type="date"
+                                    value={to}
+                                    min={from || undefined}
+                                    onChange={(e) => setTo(e.target.value)}
+                                />
+                            </Field>
+
+                            <Field label="Employee">
+                                <Select
+                                    value={employeeId}
+                                    onChange={(e) => setEmployeeId(e.target.value)}
+                                >
+                                    <option value="">All employees</option>
+                                    {employees.map((employee) => (
+                                        <option key={employee.id} value={employee.id}>
+                                            {employee.firstName} {employee.lastName}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+
+                            <Field label="Source">
+                                <Select
+                                    value={source}
+                                    onChange={(e) => setSource(e.target.value)}
+                                >
+                                    <option value="">All sources</option>
+                                    <option value="web">Web</option>
+                                    <option value="mobile">Mobile</option>
+                                    <option value="biometric">Biometric</option>
+                                    <option value="kiosk">Kiosk</option>
+                                </Select>
+                            </Field>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap justify-end gap-2">
+                            <Button
+                                variant="ghost"
+                                className="px-3 py-2 text-xs"
+                                disabled={loading}
+                                onClick={async () => {
+                                    setFrom("");
+                                    setTo("");
+                                    setEmployeeId("");
+                                    setSource("");
+
+                                    setLoading(true);
+
+                                    try {
+                                        const response = await fetch(
+                                            "/api/v1/attendance?page=1&limit=25",
+                                        );
+                                        const result = await response.json();
+
+                                        if (!response.ok) {
+                                            throw new Error(result.error || "Could not reset attendance filters.");
+                                        }
+
+                                        setRecordsData(result);
+                                    } catch (error) {
+                                        console.error("Attendance reset error:", error);
+                                    } finally {
+                                        setLoading(false);
+                                    }
+                                }}
+                            >
+                                <RotateCcw size={13} />
+                                Reset
+                            </Button>
+
+                            <Button
+                                variant="gold"
+                                className="px-4 py-2 text-xs"
+                                disabled={loading}
+                                onClick={applyFilters}
+                            >
+                                <Filter size={13} />
+                                {loading ? "Applying..." : "Apply filters"}
+                            </Button>
+                        </div>
+                    </GlassCard>
+
+                </>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Stat
+                    label="Attendance records"
+                    value={totalRecords}
+                    hint="Matching the current date range"
+                />
+                <Stat
+                    label="Currently clocked in"
+                    value={currentlyClockedIn}
+                    hint="On this page"
+                    tone="good"
+                />
+                <Stat
+                    label="Late arrivals"
+                    value={lateRecords}
+                    hint="On this page"
+                    tone={lateRecords > 0 ? "bad" : "neutral"}
+                />
+            </div>
+
+            <GlassCard
+                title="Attendance records"
+                icon={<CalendarDays size={15} />}
+                bodyClassName="p-0"
+            >
+                {recordsData.records.length === 0 ? (
+                    <div className="px-6 py-12 text-center">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">
+                            No attendance records found
+                        </p>
+                        <p className="mt-1 text-sm text-[var(--text-muted)]">
+                            Attendance activity will appear here when employees
+                            clock in.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[850px] text-left text-sm">
+                            <thead>
+                                <tr className="border-b border-[var(--border)] text-xs text-[var(--text-muted)]">
+                                    <th className="px-5 py-3 font-medium">Employee</th>
+                                    <th className="px-5 py-3 font-medium">Branch</th>
+                                    <th className="px-5 py-3 font-medium">Clock in</th>
+                                    <th className="px-5 py-3 font-medium">Clock out</th>
+                                    <th className="px-5 py-3 font-medium">Shift</th>
+                                    <th className="px-5 py-3 font-medium">Source</th>
+                                    <th className="px-5 py-3 font-medium">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {recordsData.records.map((record) => (
+                                    <tr
+                                        key={record.id}
+                                        className="border-b border-[var(--border)] last:border-0"
+                                    >
+                                        <td className="px-5 py-4 font-medium text-[var(--text-primary)]">
+                                            {record.employeeName}
+                                        </td>
+                                        <td className="px-5 py-4 text-[var(--text-secondary)]">
+                                            {record.branch}
+                                        </td>
+                                        <td className="px-5 py-4 text-[var(--text-secondary)]">
+                                            {formatTime(record.clockIn)}
+                                        </td>
+                                        <td className="px-5 py-4 text-[var(--text-secondary)]">
+                                            {formatTime(record.clockOut)}
+                                        </td>
+                                        <td className="px-5 py-4 text-[var(--text-secondary)]">
+                                            {record.shift
+                                                ? `${formatTime(record.shift.startsAt)} – ${formatTime(record.shift.endsAt)}`
+                                                : "No shift"}
+                                        </td>
+                                        <td className="px-5 py-4 capitalize text-[var(--text-secondary)]">
+                                            {record.source}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            {record.minutesLate > 0 ? (
+                                                <span className="text-amber-500">
+                                                    Late · {record.minutesLate} min
+                                                </span>
+                                            ) : (
+                                                <span className="text-emerald-500">
+                                                    On time
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+                <div className="flex items-center justify-between border-t border-[var(--border)] px-5 py-3 text-xs text-[var(--text-muted)]">
+                    <span>
+                        Showing {recordsData.records.length} of {recordsData.pagination.total} records
+                    </span>
+                    <span>
+                        Page {recordsData.pagination.page} of {Math.max(1, recordsData.pagination.totalPages)}
+                    </span>
+                </div>
+            </GlassCard>
+
+            {activeTab === "exceptions" && (
+                <div className="space-y-6">
+                    <GlassCard
+                        title="Filter exceptions"
+                        icon={<Filter size={15} />}
+                    >
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Field label="Status">
+                                <Select
+                                    value={exceptionStatus}
+                                    onChange={(e) => setExceptionStatus(e.target.value)}
+                                >
+                                    <option value="">All statuses</option>
+                                    <option value="OPEN">Open</option>
+                                    <option value="UNDER_REVIEW">Under review</option>
+                                    <option value="RESOLVED">Resolved</option>
+                                    <option value="DISMISSED">Dismissed</option>
+                                </Select>
+                            </Field>
+
+                            <Field label="Exception type">
+                                <Select
+                                    value={exceptionType}
+                                    onChange={(e) => setExceptionType(e.target.value)}
+                                >
+                                    <option value="">All types</option>
+                                    <option value="MISSING_CLOCK_OUT">Missing clock-out</option>
+                                    <option value="UNSCHEDULED_ATTENDANCE">Unscheduled attendance</option>
+                                    <option value="UNMAPPED_BIOMETRIC_PUNCH">Unmapped biometric punch</option>
+                                    <option value="FAILED_BIOMETRIC_PUNCH">Failed biometric punch</option>
+                                    <option value="INVALID_BIOMETRIC_PUNCH">Invalid biometric punch</option>
+                                    <option value="OUTSIDE_SCHEDULE">Outside schedule</option>
+                                    <option value="EARLY_DEPARTURE">Early departure</option>
+                                    <option value="INCOMPLETE_ATTENDANCE">Incomplete attendance</option>
+                                </Select>
+                            </Field>
+                        </div>
+
+                        <div className="mt-4 flex justify-end gap-2">
+                            <Button
+                                variant="ghost"
+                                disabled={exceptionsLoading}
+                                onClick={() => {
+                                    setExceptionStatus("");
+                                    setExceptionType("");
+                                    void loadExceptions("", "");
+                                }}
+                            >
+                                <RotateCcw size={13} />
+                                Reset
+                            </Button>
+
+                            <Button
+                                variant="gold"
+                                disabled={exceptionsLoading}
+                                onClick={() => void loadExceptions()}
+                            >
+                                <Filter size={13} />
+                                {exceptionsLoading ? "Loading..." : "Apply filters"}
+                            </Button>
+                        </div>
+                    </GlassCard>
+
+                    <GlassCard
+                        title="Attendance exceptions"
+                        icon={<CalendarDays size={15} />}
+                        action={
+                            <span className="text-xs text-[var(--text-muted)]">
+                                {exceptions.length} records
+                            </span>
+                        }
+                    >
+                        {exceptionsLoading ? (
+                            <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                                Loading exceptions...
+                            </p>
+                        ) : exceptions.length === 0 ? (
+                            <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                                No attendance exceptions found.
+                            </p>
+                        ) : (
+                            <div className="divide-y divide-[var(--border)]">
+                                {exceptions.map((exception) => (
+                                    <div key={exception.id} className="space-y-3 py-4">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <p className="text-sm font-medium">
+                                                    {exception.type.replaceAll("_", " ")}
+                                                </p>
+                                                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                                                    {exception.employee
+                                                        ? `${exception.employee.firstName} ${exception.employee.lastName}`
+                                                        : "Unassigned employee"}
+                                                    {exception.employee?.location
+                                                        ? ` · ${exception.employee.location.name}`
+                                                        : ""}
+                                                </p>
+                                            </div>
+
+                                            <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs">
+                                                {exception.status.replaceAll("_", " ")}
+                                            </span>
+                                        </div>
+
+                                        {exception.description && (
+                                            <p className="text-sm text-[var(--text-muted)]">
+                                                {exception.description}
+                                            </p>
+                                        )}
+
+                                        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--text-muted)]">
+                                            <span>
+                                                Occurred: {new Date(exception.occurredAt).toLocaleString()}
+                                            </span>
+
+                                            {exception.attendance && (
+                                                <span>
+                                                    Source: {exception.attendance.source}
+                                                </span>
+                                            )}
+
+                                            {exception.biometricPunch && (
+                                                <span>
+                                                    Biometric PIN: {exception.biometricPunch.pin}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {exception.resolutionNote && (
+                                            <p className="text-xs text-[var(--text-muted)]">
+                                                Resolution note: {exception.resolutionNote}
+                                            </p>
+                                        )}
+                                        {exception.status !== "RESOLVED" &&
+                                            exception.status !== "DISMISSED" && (
+                                                <div className="space-y-3 border-t border-[var(--border)] pt-3">
+                                                    <div>
+                                                        <label className="mb-1 block text-xs text-[var(--text-muted)]">
+                                                            Resolution note (optional)
+                                                        </label>
+                                                        <textarea
+                                                            value={resolutionNotes[exception.id] ?? ""}
+                                                            onChange={(e) =>
+                                                                setResolutionNotes((current) => ({
+                                                                    ...current,
+                                                                    [exception.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            maxLength={1000}
+                                                            rows={2}
+                                                            placeholder="Add details about the action taken..."
+                                                            className="w-full rounded-xl border border-[var(--border)] bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-gold-400"
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {exception.status === "OPEN" && (
+                                                            <Button
+                                                                variant="glass"
+                                                                disabled={updatingExceptionId === exception.id}
+                                                                onClick={() =>
+                                                                    void updateException(exception.id, "UNDER_REVIEW")
+                                                                }
+                                                            >
+                                                                Mark under review
+                                                            </Button>
+                                                        )}
+
+                                                        <Button
+                                                            variant="gold"
+                                                            disabled={updatingExceptionId === exception.id}
+                                                            onClick={() =>
+                                                                void updateException(exception.id, "RESOLVED")
+                                                            }
+                                                        >
+                                                            Resolve
+                                                        </Button>
+
+                                                        <Button
+                                                            variant="ghost"
+                                                            disabled={updatingExceptionId === exception.id}
+                                                            onClick={() =>
+                                                                void updateException(exception.id, "DISMISSED")
+                                                            }
+                                                        >
+                                                            Dismiss
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </GlassCard>
+                </div>
+            )}
+        </div>
+    );
+}

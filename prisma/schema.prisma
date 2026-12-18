@@ -83,6 +83,41 @@ enum BiometricPunchStatus {
   FAILED
 }
 
+enum AttendanceExceptionType {
+  UNSCHEDULED_ATTENDANCE
+  MISSING_CLOCK_OUT
+  UNMAPPED_BIOMETRIC_PUNCH
+  INVALID_BIOMETRIC_PUNCH
+  FAILED_BIOMETRIC_PUNCH
+  OUTSIDE_SCHEDULE
+  EARLY_DEPARTURE
+  INCOMPLETE_ATTENDANCE
+}
+
+enum AttendanceExceptionStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum WorkScheduleMode {
+  FIXED
+  FLEXIBLE
+  ROTATING
+  UNSCHEDULED
+}
+
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
 // ---------- Platform ----------
 
 model Company {
@@ -97,40 +132,47 @@ model Company {
   featureFlags Json     @default("{}")
   createdAt    DateTime @default(now())
 
-  locations         Location[]
-  departments       Department[]
-  users             User[]
-  memberships       OrganizationMember[]
-  invitations       Invitation[]
-  employees         Employee[]
-  shifts            Shift[]
-  attendance        Attendance[]
-  leaves            LeaveRequest[]
-  courses           Course[]
-  enrollments       Enrollment[]
-  courseMaterials   CourseMaterial[]
-  courseEnrollments CourseEnrollment[]
-  posts             Post[]
-  reviews           Review[]
-  goals             Goal[]
-  aiLogs            AiLog[]
-  auditLogs         AuditLog[]
-  documents         EmployeeDocument[]
-  jobDescriptions   JobDescription[]
-  balances          LeaveBalance[]
-  cycles            ReviewCycle[]
-  suggestions       Suggestion[]
-  rules             AutomationRule[]
-  agentActions      AgentAction[]
-  biometricDevices  BiometricDevice[]
-  biometricAgents   BiometricAgent[]
-  biometricMappings BiometricEmployeeMapping[]
-  biometricPunches  BiometricPunch[]
-  taskBoards        TaskBoard[]
-  taskCards         TaskCard[]
-  chatRooms         ChatRoom[]
-  chatMessages      ChatMessage[]
-  tickets           Ticket[]
+  locations                 Location[]
+  departments               Department[]
+  users                     User[]
+  memberships               OrganizationMember[]
+  invitations               Invitation[]
+  employees                 Employee[]
+  shifts                    Shift[]
+  attendance                Attendance[]
+  leaves                    LeaveRequest[]
+  courses                   Course[]
+  enrollments               Enrollment[]
+  courseMaterials           CourseMaterial[]
+  courseEnrollments         CourseEnrollment[]
+  posts                     Post[]
+  reviews                   Review[]
+  goals                     Goal[]
+  aiLogs                    AiLog[]
+  auditLogs                 AuditLog[]
+  documents                 EmployeeDocument[]
+  jobDescriptions           JobDescription[]
+  balances                  LeaveBalance[]
+  cycles                    ReviewCycle[]
+  suggestions               Suggestion[]
+  rules                     AutomationRule[]
+  agentActions              AgentAction[]
+  biometricDevices          BiometricDevice[]
+  biometricAgents           BiometricAgent[]
+  biometricMappings         BiometricEmployeeMapping[]
+  biometricPunches          BiometricPunch[]
+  taskBoards                TaskBoard[]
+  taskCards                 TaskCard[]
+  chatRooms                 ChatRoom[]
+  chatMessages              ChatMessage[]
+  tickets                   Ticket[]
+  attendanceExceptions      AttendanceException[]
+  workSchedules             WorkSchedule[]
+  defaultWorkScheduleId     String?
+  defaultWorkSchedule       WorkSchedule?              @relation("CompanyDefaultWorkSchedule", fields: [defaultWorkScheduleId], references: [id], onDelete: SetNull)
+  attendancePolicies        AttendancePolicy[]
+  defaultAttendancePolicyId String?
+  defaultAttendancePolicy   AttendancePolicy?          @relation("CompanyDefaultAttendancePolicy", fields: [defaultAttendancePolicyId], references: [id], onDelete: SetNull)
 }
 
 model Location {
@@ -181,26 +223,27 @@ model User {
   avatarUrl                  String?
   avatarPublicId             String?
 
-  employees               Employee[]
-  scopes                  ManagerScope[]
-  auditLogs               AuditLog[]
-  sessions                AuthSession[]
-  memberships             OrganizationMember[]
-  sentInvitations         Invitation[]         @relation("InvitationInviter")
-  acceptedInvitations     Invitation[]         @relation("InvitationAccepter")
-  createdCourses          Course[]             @relation("CourseCreator")
-  uploadedCourseMaterials CourseMaterial[]     @relation("CourseMaterialUploader")
-  courseEnrollments       CourseEnrollment[]
-  taskBoardsCreated       TaskBoard[]          @relation("TaskBoardCreator")
-  taskBoardMemberships    TaskBoardMember[]
-  taskCardMemberships     TaskCardMember[]
-  tasksCreated            TaskCard[]           @relation("TaskCreator")
-  chatRoomsCreated        ChatRoom[]           @relation("ChatRoomCreator")
-  chatMemberships         ChatMember[]
-  chatMessages            ChatMessage[]        @relation("ChatSender")
-  ticketsCreated          Ticket[]             @relation("TicketCreator")
-  ticketsAssigned         Ticket[]             @relation("TicketAssignee")
-  ticketComments          TicketComment[]      @relation("TicketCommentAuthor")
+  employees                    Employee[]
+  scopes                       ManagerScope[]
+  auditLogs                    AuditLog[]
+  sessions                     AuthSession[]
+  memberships                  OrganizationMember[]
+  sentInvitations              Invitation[]          @relation("InvitationInviter")
+  acceptedInvitations          Invitation[]          @relation("InvitationAccepter")
+  createdCourses               Course[]              @relation("CourseCreator")
+  uploadedCourseMaterials      CourseMaterial[]      @relation("CourseMaterialUploader")
+  courseEnrollments            CourseEnrollment[]
+  taskBoardsCreated            TaskBoard[]           @relation("TaskBoardCreator")
+  taskBoardMemberships         TaskBoardMember[]
+  taskCardMemberships          TaskCardMember[]
+  tasksCreated                 TaskCard[]            @relation("TaskCreator")
+  chatRoomsCreated             ChatRoom[]            @relation("ChatRoomCreator")
+  chatMemberships              ChatMember[]
+  chatMessages                 ChatMessage[]         @relation("ChatSender")
+  ticketsCreated               Ticket[]              @relation("TicketCreator")
+  ticketsAssigned              Ticket[]              @relation("TicketAssignee")
+  ticketComments               TicketComment[]       @relation("TicketCommentAuthor")
+  resolvedAttendanceExceptions AttendanceException[]
 
   createdAt DateTime @default(now())
 
@@ -310,41 +353,46 @@ model AuditLog {
 // ---------- HR ----------
 
 model Employee {
-  id                String                     @id @default(cuid())
-  companyId         String
-  company           Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  userId            String?
-  user              User?                      @relation(fields: [userId], references: [id])
-  firstName         String
-  lastName          String
-  email             String?
-  phone             String?
-  jobTitle          String?
-  locationId        String?
-  location          Location?                  @relation(fields: [locationId], references: [id])
-  departmentId      String?
-  department        Department?                @relation(fields: [departmentId], references: [id])
-  managerId         String?
-  manager           Employee?                  @relation("Reports", fields: [managerId], references: [id])
-  reports           Employee[]                 @relation("Reports")
-  hireDate          DateTime                   @default(now())
-  monthlySalary     Int? // in Company.currency; OWNER/ADMIN only
-  status            EmploymentStatus           @default(ACTIVE)
-  shifts            Shift[]
-  attendance        Attendance[]
-  leaves            LeaveRequest[]
-  enrollments       Enrollment[]
-  reviewsGiven      Review[]                   @relation("Reviewer")
-  reviewsGot        Review[]                   @relation("Reviewee")
-  goals             Goal[]
-  documents         EmployeeDocument[]
-  jobDescription    JobDescription?
-  balances          LeaveBalance[]
-  postReads         PostRead[]
-  comments          Comment[]
-  posts             Post[]
-  createdAt         DateTime                   @default(now())
-  biometricMappings BiometricEmployeeMapping[]
+  id                   String                     @id @default(cuid())
+  companyId            String
+  company              Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId               String?
+  user                 User?                      @relation(fields: [userId], references: [id])
+  firstName            String
+  lastName             String
+  email                String?
+  phone                String?
+  jobTitle             String?
+  locationId           String?
+  location             Location?                  @relation(fields: [locationId], references: [id])
+  workScheduleId       String?
+  workSchedule         WorkSchedule?              @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
+  attendancePolicyId   String?
+  attendancePolicy     AttendancePolicy?          @relation(fields: [attendancePolicyId], references: [id], onDelete: SetNull)
+  departmentId         String?
+  department           Department?                @relation(fields: [departmentId], references: [id])
+  managerId            String?
+  manager              Employee?                  @relation("Reports", fields: [managerId], references: [id])
+  reports              Employee[]                 @relation("Reports")
+  hireDate             DateTime                   @default(now())
+  monthlySalary        Int? // in Company.currency; OWNER/ADMIN only
+  status               EmploymentStatus           @default(ACTIVE)
+  shifts               Shift[]
+  attendance           Attendance[]
+  attendanceExceptions AttendanceException[]
+  leaves               LeaveRequest[]
+  enrollments          Enrollment[]
+  reviewsGiven         Review[]                   @relation("Reviewer")
+  reviewsGot           Review[]                   @relation("Reviewee")
+  goals                Goal[]
+  documents            EmployeeDocument[]
+  jobDescription       JobDescription?
+  balances             LeaveBalance[]
+  postReads            PostRead[]
+  comments             Comment[]
+  posts                Post[]
+  createdAt            DateTime                   @default(now())
+  biometricMappings    BiometricEmployeeMapping[]
 
   @@unique([userId, companyId])
   @@index([companyId])
@@ -417,45 +465,143 @@ model EmployeeDocument {
   @@index([companyId])
 }
 
+model WorkSchedule {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  mode        WorkScheduleMode @default(FIXED)
+
+  // Used by FLEXIBLE schedules
+  expectedWeeklyMinutes Int?
+
+  isActive Boolean @default(true)
+
+  days                WorkScheduleDay[]
+  employees           Employee[]
+  defaultForCompanies Company[]         @relation("CompanyDefaultWorkSchedule")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
+model WorkScheduleDay {
+  id             String       @id @default(cuid())
+  workScheduleId String
+  workSchedule   WorkSchedule @relation(fields: [workScheduleId], references: [id], onDelete: Cascade)
+
+  weekday      Weekday
+  isWorkingDay Boolean @default(true)
+  startTime    String?
+  endTime      String?
+  breakMinutes Int     @default(0)
+
+  @@unique([workScheduleId, weekday])
+}
+
+model AttendancePolicy {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  name                       String
+  gracePeriodMinutes         Int     @default(5)
+  earlyDepartureGraceMinutes Int     @default(0)
+  isActive                   Boolean @default(true)
+
+  employees           Employee[]
+  defaultForCompanies Company[]  @relation("CompanyDefaultAttendancePolicy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
 // ---------- Scheduler & Attendance ----------
 
 model Shift {
-  id         String       @id @default(cuid())
-  companyId  String
-  company    Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  employeeId String?
-  employee   Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  locationId String
-  location   Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  role       String?
-  startsAt   DateTime
-  endsAt     DateTime
-  status     ShiftStatus  @default(PUBLISHED)
-  notes      String?
-  attendance Attendance[]
-  createdAt  DateTime     @default(now())
+  id                   String                @id @default(cuid())
+  companyId            String
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId           String?
+  employee             Employee?             @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  locationId           String
+  location             Location              @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  role                 String?
+  startsAt             DateTime
+  endsAt               DateTime
+  status               ShiftStatus           @default(PUBLISHED)
+  notes                String?
+  attendance           Attendance[]
+  createdAt            DateTime              @default(now())
+  attendanceExceptions AttendanceException[]
 
   @@index([companyId, startsAt])
 }
 
 model Attendance {
-  id               String           @id @default(cuid())
+  id               String                @id @default(cuid())
   companyId        String
-  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employeeId       String
-  employee         Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee         Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   shiftId          String?
-  shift            Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  shift            Shift?                @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   clockIn          DateTime
   clockOut         DateTime?
   inLat            Float?
   inLng            Float?
-  minutesLate      Int              @default(0)
-  source           String           @default("web") // web | mobile | biometric | kiosk
-  createdAt        DateTime         @default(now())
+  minutesLate      Int                   @default(0)
+  source           String                @default("web") // web | mobile | biometric | kiosk
+  createdAt        DateTime              @default(now())
   biometricPunches BiometricPunch[]
+  exceptions       AttendanceException[]
 
   @@index([companyId, clockIn])
+}
+
+model AttendanceException {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  attendanceId String?
+  attendance   Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+
+  biometricPunchId String?
+  biometricPunch   BiometricPunch? @relation(fields: [biometricPunchId], references: [id], onDelete: SetNull)
+
+  shiftId String?
+  shift   Shift?  @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+
+  type        AttendanceExceptionType
+  status      AttendanceExceptionStatus @default(OPEN)
+  description String?
+  dedupeKey   String?
+
+  occurredAt DateTime @default(now())
+
+  resolvedByUserId String?
+  resolvedByUser   User?     @relation(fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt       DateTime?
+  resolutionNote   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, status, createdAt])
+  @@index([companyId, employeeId, createdAt])
 }
 
 model BiometricDevice {
@@ -562,6 +708,7 @@ model BiometricPunch {
   rawPayload   Json?
   errorMessage String?
   processedAt  DateTime?
+  exceptions   AttendanceException[]
 
   @@unique([deviceId, eventKey])
   @@index([companyId, occurredAt])

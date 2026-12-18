@@ -108,6 +108,12 @@ export async function registerCompany(
           name: input.companyName,
         },
       });
+      await tx.location.create({
+        data: {
+          companyId: company.id,
+          name: "Main Branch",
+        },
+      });
 
       const newUser = await tx.user.create({
         data: {

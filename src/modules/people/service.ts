@@ -30,6 +30,8 @@ export const employeeInput = z.object({
   locationId: z.string().min(1).nullable().optional(),
   departmentId: z.string().min(1).nullable().optional(),
   monthlySalary: z.number().int().nonnegative().nullable().optional(),
+  workScheduleId: z.string().cuid().nullable().optional(),
+  attendancePolicyId: z.string().cuid().nullable().optional(),
 });
 
 export async function listEmployees(
@@ -114,6 +116,15 @@ export async function createEmployee(
   if (role === "EMPLOYEE") {
     throw new ApiError(403, "You cannot create employees");
   }
+  if (
+    !canManageAll(role) &&
+    ("workScheduleId" in input || "attendancePolicyId" in input)
+  ) {
+    throw new ApiError(
+      403,
+      "Only owners and admins can assign employee attendance settings",
+    );
+  }
 
   if (input.locationId) {
     await validateLocation(companyId, input.locationId);
@@ -135,15 +146,74 @@ export async function createEmployee(
     ? input
     : (({ monthlySalary: _salary, ...safeInput }) => safeInput)(input);
 
-  const employee = await db.employee.create({
-    data: { ...data, companyId },
-    include: {
-      location: { select: { id: true, name: true } },
-      department: { select: { id: true, name: true } },
-      manager: {
-        select: { id: true, firstName: true, lastName: true },
+  const employee = await db.$transaction(async (tx) => {
+    const companyDefaults = await tx.company.findUnique({
+      where: { id: companyId },
+      select: {
+        defaultWorkScheduleId: true,
+        defaultAttendancePolicyId: true,
       },
-    },
+    });
+
+    if (!companyDefaults) {
+      throw new ApiError(404, "Company not found");
+    }
+
+    const workScheduleId =
+      input.workScheduleId !== undefined
+        ? input.workScheduleId
+        : companyDefaults.defaultWorkScheduleId;
+
+    const attendancePolicyId =
+      input.attendancePolicyId !== undefined
+        ? input.attendancePolicyId
+        : companyDefaults.defaultAttendancePolicyId;
+
+    if (workScheduleId) {
+      const schedule = await tx.workSchedule.findFirst({
+        where: {
+          id: workScheduleId,
+          companyId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      if (!schedule) {
+        throw new ApiError(400, "Invalid or inactive work schedule");
+      }
+    }
+
+    if (attendancePolicyId) {
+      const policy = await tx.attendancePolicy.findFirst({
+        where: {
+          id: attendancePolicyId,
+          companyId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      if (!policy) {
+        throw new ApiError(400, "Invalid or inactive attendance policy");
+      }
+    }
+
+    return tx.employee.create({
+      data: {
+        ...data,
+        companyId,
+        workScheduleId,
+        attendancePolicyId,
+      },
+      include: {
+        location: { select: { id: true, name: true } },
+        department: { select: { id: true, name: true } },
+        manager: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
+    });
   });
 
   if (canManageAll(role)) return employee;
@@ -207,6 +277,13 @@ export async function updateEmployee(
 
   if (!canManageAll(role) && "monthlySalary" in input) {
     throw new ApiError(403, "You cannot change employee salary");
+  }
+
+  if (
+    !canManageAll(role) &&
+    ("workScheduleId" in input || "attendancePolicyId" in input)
+  ) {
+    throw new ApiError(403, "Only owners and admins can change employee attendance settings");
   }
 
   const result = await db.employee.updateMany({
@@ -404,4 +481,4 @@ export async function linkEmployeeToUser(
 
     throw error;
   }
-}
+}

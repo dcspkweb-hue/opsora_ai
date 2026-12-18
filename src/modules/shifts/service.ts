@@ -707,7 +707,30 @@ export async function clockInEmployee(
       id: employeeId,
       companyId,
     },
-    select: { id: true },
+    select: {
+      id: true,
+      workSchedule: {
+        include: { days: true },
+      },
+      attendancePolicy: {
+        select: {
+          gracePeriodMinutes: true,
+        },
+      },
+      company: {
+        select: {
+          timezone: true,
+          defaultWorkSchedule: {
+            include: { days: true },
+          },
+          defaultAttendancePolicy: {
+            select: {
+              gracePeriodMinutes: true,
+            },
+          },
+        },
+      },
+    },
   });
 
   if (!employee) {
@@ -749,18 +772,58 @@ export async function clockInEmployee(
   });
 
   // Five-minute grace period.
-  const gracePeriodMs = 5 * 60 * 1000;
-  const minutesLate = activeShift
-    ? Math.max(
-      0,
-      Math.ceil(
-        (now.getTime() -
-          activeShift.startsAt.getTime() -
-          gracePeriodMs) /
-        60000,
-      ),
-    )
-    : 0;
+  const timezone = employee.company.timezone || "Asia/Karachi";
+
+  const schedule =
+    employee.workSchedule ?? employee.company.defaultWorkSchedule;
+
+  const policy =
+    employee.attendancePolicy ?? employee.company.defaultAttendancePolicy;
+
+  const gracePeriodMinutes = policy?.gracePeriodMinutes ?? 5;
+
+  let scheduledStartMinutes: number | null = null;
+
+  if (activeShift) {
+    scheduledStartMinutes =
+      Number(getTime(activeShift.startsAt, timezone).slice(0, 2)) * 60 +
+      Number(getTime(activeShift.startsAt, timezone).slice(3, 5));
+  } else if (schedule) {
+    const weekdayNames = [
+      "SUNDAY",
+      "MONDAY",
+      "TUESDAY",
+      "WEDNESDAY",
+      "THURSDAY",
+      "FRIDAY",
+      "SATURDAY",
+    ];
+
+    const todayKey = getDateKey(now, timezone);
+    const weekday = weekdayNames[new Date(`${todayKey}T00:00:00Z`).getUTCDay()];
+
+    const scheduleDay = schedule.days.find(
+      (day) => day.weekday === weekday,
+    );
+
+    if (scheduleDay?.isWorkingDay && scheduleDay.startTime) {
+      const [hours, minutes] = scheduleDay.startTime.split(":").map(Number);
+      scheduledStartMinutes = hours * 60 + minutes;
+    }
+  }
+
+  const currentTime = getTime(now, timezone);
+  const currentMinutes =
+    Number(currentTime.slice(0, 2)) * 60 +
+    Number(currentTime.slice(3, 5));
+
+  const minutesLate =
+    scheduledStartMinutes === null
+      ? 0
+      : Math.max(
+        0,
+        currentMinutes - scheduledStartMinutes - gracePeriodMinutes,
+      );
 
   try {
     return await db.attendance.create({
@@ -810,7 +873,41 @@ export async function clockOutEmployee(
       clockOut: null,
     },
     orderBy: { clockIn: "desc" },
-    select: { id: true },
+    select: {
+      id: true,
+      clockIn: true,
+      shiftId: true,
+      shift: {
+        select: {
+          endsAt: true,
+        },
+      },
+      employee: {
+        select: {
+          workSchedule: {
+            include: { days: true },
+          },
+          attendancePolicy: {
+            select: {
+              earlyDepartureGraceMinutes: true,
+            },
+          },
+          company: {
+            select: {
+              timezone: true,
+              defaultWorkSchedule: {
+                include: { days: true },
+              },
+              defaultAttendancePolicy: {
+                select: {
+                  earlyDepartureGraceMinutes: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   });
 
   if (!attendance) {
@@ -821,6 +918,93 @@ export async function clockOutEmployee(
   }
 
   const now = new Date();
+
+  const timezone = attendance.employee.company.timezone || "Asia/Karachi";
+
+  const schedule =
+    attendance.employee.workSchedule ??
+    attendance.employee.company.defaultWorkSchedule;
+
+  const policy =
+    attendance.employee.attendancePolicy ??
+    attendance.employee.company.defaultAttendancePolicy;
+
+  const gracePeriodMinutes =
+    policy?.earlyDepartureGraceMinutes ?? 0;
+
+  let scheduledEndAt: Date | null = null;
+
+  if (attendance.shift?.endsAt) {
+    const shiftEndDate = getDateKey(attendance.shift.endsAt, timezone);
+    const shiftEndTime = getTime(attendance.shift.endsAt, timezone);
+    const [year, month, day] = shiftEndDate.split("-").map(Number);
+    const [hours, minutes] = shiftEndTime.split(":").map(Number);
+
+    scheduledEndAt = new Date(
+      Date.UTC(year, month - 1, day, hours, minutes),
+    );
+  } else if (schedule) {
+    const weekdayNames = [
+      "SUNDAY",
+      "MONDAY",
+      "TUESDAY",
+      "WEDNESDAY",
+      "THURSDAY",
+      "FRIDAY",
+      "SATURDAY",
+    ];
+
+    const clockInDateKey = getDateKey(attendance.clockIn, timezone);
+    const weekday = weekdayNames[
+      new Date(`${clockInDateKey}T00:00:00Z`).getUTCDay()
+    ];
+
+    const scheduleDay = schedule.days.find(
+      (day) => day.weekday === weekday,
+    );
+
+    if (scheduleDay?.isWorkingDay && scheduleDay.endTime && scheduleDay.startTime) {
+      const endDateKey =
+        scheduleDay.endTime <= scheduleDay.startTime
+          ? addCalendarDay(clockInDateKey)
+          : clockInDateKey;
+
+      const [year, month, day] = endDateKey.split("-").map(Number);
+      const [hours, minutes] = scheduleDay.endTime.split(":").map(Number);
+
+      scheduledEndAt = new Date(
+        Date.UTC(year, month - 1, day, hours, minutes),
+      );
+    }
+  }
+
+  const currentDateKey = getDateKey(now, timezone);
+  const currentTime = getTime(now, timezone);
+
+  const [currentYear, currentMonth, currentDay] =
+    currentDateKey.split("-").map(Number);
+
+  const [currentHours, currentMinutes] =
+    currentTime.split(":").map(Number);
+
+  const currentAt = new Date(
+    Date.UTC(
+      currentYear,
+      currentMonth - 1,
+      currentDay,
+      currentHours,
+      currentMinutes,
+    ),
+  );
+
+  const earlyDepartureMinutes = scheduledEndAt
+    ? Math.max(
+      0,
+      Math.floor(
+        (scheduledEndAt.getTime() - currentAt.getTime()) / 60000,
+      ) - gracePeriodMinutes,
+    )
+    : 0;
 
   const updated = await db.attendance.updateMany({
     where: {
@@ -839,6 +1023,65 @@ export async function clockOutEmployee(
       409,
       "Your attendance was already clocked out. Please refresh.",
     );
+  }
+
+  if (earlyDepartureMinutes > 0) {
+    const dedupeKey =
+      `attendance:${attendance.id}:EARLY_DEPARTURE`;
+
+    await db.$transaction(async (tx) => {
+      const created = await tx.attendanceException.createMany({
+        data: [{
+          companyId,
+          employeeId,
+          attendanceId: attendance.id,
+          shiftId: attendance.shiftId,
+          type: "EARLY_DEPARTURE",
+          status: "OPEN",
+          dedupeKey,
+          occurredAt: now,
+          description:
+            `Employee clocked out ${earlyDepartureMinutes} minutes before scheduled end.`,
+        }],
+        skipDuplicates: true,
+      });
+
+      if (created.count !== 1) {
+        return;
+      }
+
+      const exception = await tx.attendanceException.findUnique({
+        where: {
+          companyId_dedupeKey: {
+            companyId,
+            dedupeKey,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!exception) {
+        throw new Error(
+          "Created early-departure exception could not be found.",
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          companyId,
+          action: "attendance.exception.create",
+          entity: "AttendanceException",
+          entityId: exception.id,
+          after: {
+            type: "EARLY_DEPARTURE",
+            attendanceId: attendance.id,
+            employeeId,
+            shiftId: attendance.shiftId,
+            earlyDepartureMinutes,
+          },
+        },
+      });
+    });
   }
 
   return db.attendance.findFirst({

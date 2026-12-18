@@ -107,6 +107,18 @@ async function provisionInvitationEmployee(
     const firstName = nameParts.shift() || input.email.split("@")[0];
     const lastName = nameParts.join(" ") || "Not provided";
 
+    const companyDefaults = await tx.company.findUnique({
+        where: { id: input.companyId },
+        select: {
+            defaultWorkScheduleId: true,
+            defaultAttendancePolicyId: true,
+        },
+    });
+
+    if (!companyDefaults) {
+        throw new ApiError(404, "Company not found");
+    }
+
     return tx.employee.create({
         data: {
             companyId: input.companyId,
@@ -115,6 +127,8 @@ async function provisionInvitationEmployee(
             firstName,
             lastName,
             status: "ACTIVE",
+            workScheduleId: companyDefaults.defaultWorkScheduleId,
+            attendancePolicyId: companyDefaults.defaultAttendancePolicyId,
         },
         select: { id: true },
     });

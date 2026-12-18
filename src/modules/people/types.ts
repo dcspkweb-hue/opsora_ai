@@ -3,6 +3,8 @@ export type EmployeeStatus = "Active" | "On leave" | "Probation" | "Exited";
 
 export type Person = {
   id: string;
+  workScheduleId: string | null;
+  attendancePolicyId: string | null;
   name: string;
   jobTitle: string;
   branch: string;

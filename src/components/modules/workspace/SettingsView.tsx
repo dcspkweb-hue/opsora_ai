@@ -32,10 +32,12 @@ import {
 } from "@/lib/audit-log-utils";
 import { BiometricSettings } from "./BiometricSettings";
 import { FeatureSettings } from "./FeatureSettings";
+import { AttendanceSettings } from "./AttendanceSettings";
 
 const tabs = [
   { id: "company", label: "Company" },
   { id: "branches", label: "Branches" },
+  { id: "attendance", label: "Attendance" },
   { id: "roles", label: "Roles & access" },
   { id: "invitations", label: "Invitations" },
   { id: "integrations", label: "Integrations" },
@@ -44,7 +46,7 @@ const tabs = [
 ] as const;
 
 /** Tabs only owners and admins see: everything here needs admin rights on the server. */
-const managerTabs = new Set<string>(["roles", "invitations", "integrations", "features", "audit-logs"]);
+const managerTabs = new Set<string>(["attendance", "roles", "invitations", "integrations", "features", "audit-logs"]);
 
 type TabId = (typeof tabs)[number]["id"];
 
@@ -1639,6 +1641,14 @@ export function SettingsView({
         </GlassCard>
       )}
 
+      {tab === "attendance" && canManage && (
+        <GlassCard
+          title="Attendance settings"
+          icon={<CalendarDays size={15} />}
+        >
+          <AttendanceSettings canManage={canManage} />
+        </GlassCard>
+      )}
 
       {tab === "integrations" && (
         <div className="space-y-4">
