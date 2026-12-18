@@ -228,14 +228,39 @@ html { scrollbar-color: rgb(40 36 95 / 0.45) rgb(243 238 227 / 0.6); }
   --toastify-toast-offset: 16px;
   --toastify-toast-top: 72px; /* below the app header */
 }
-.opsora-toast { border: 1px solid rgb(40 36 95 / 0.1); font-size: 0.875rem; font-weight: 500; }
-.opsora-toast.Toastify__toast--success { border-left: 4px solid #047857; }
-.opsora-toast.Toastify__toast--error { border-left: 4px solid #c0262d; }
-.opsora-toast.Toastify__toast--warning { border-left: 4px solid #fbae44; }
-.opsora-toast.Toastify__toast--info { border-left: 4px solid #28245f; }
+/* A clean rounded card: tinted icon, thin progress line kept inside the corners. */
+.Toastify__toast.opsora-toast {
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgb(40 36 95 / 0.1);
+  padding: 12px 40px 14px 14px;
+  min-height: 56px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #1b1845;
+}
+.opsora-toast .Toastify__toast-icon { width: 22px; margin-inline-end: 12px; }
+.opsora-toast .Toastify__progress-bar--wrp { height: 3px; border-radius: 0; }
+.opsora-toast .Toastify__progress-bar--bg { opacity: 0.12; }
+.opsora-toast .Toastify__close-button {
+  top: 50%; right: 10px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px;
+  color: #1b1845; opacity: 0.45;
+}
+.opsora-toast .Toastify__close-button:hover,
+.opsora-toast .Toastify__close-button:focus-visible { opacity: 0.9; background: rgb(40 36 95 / 0.08); }
+.opsora-toast .Toastify__close-button > svg { width: 12px; height: 12px; }
+.opsora-toast.Toastify__toast--success { background: linear-gradient(90deg, #ecfdf5, #fffdf9 55%); }
+.opsora-toast.Toastify__toast--error { background: linear-gradient(90deg, #fef2f2, #fffdf9 55%); }
+.opsora-toast.Toastify__toast--warning { background: linear-gradient(90deg, #fff7e6, #fffdf9 55%); }
+.opsora-toast.Toastify__toast--info { background: linear-gradient(90deg, #eef0fb, #fffdf9 55%); }
+/* Phones: toastify goes edge-to-edge with square corners; keep floating rounded cards instead. */
 @media (max-width: 480px) {
-  .Toastify__toast-container { padding: 8px; }
-  .opsora-toast { margin-bottom: 8px; border-radius: 16px; }
+  .Toastify__toast-container.Toastify__toast-container--top-right {
+    top: calc(env(safe-area-inset-top) + 68px); left: 12px; right: 12px; width: auto;
+  }
+  .Toastify__toast.opsora-toast { margin-bottom: 8px; border-radius: 16px; }
 }
 
 /* ---------- Modals (react-modal) ---------- */
