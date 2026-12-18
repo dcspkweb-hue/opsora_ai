@@ -27,7 +27,7 @@ function startOfTodayPkt() {
  * Notifications are computed from live data, scoped by role:
  * - owner/admin/manager: leave waiting, open shifts, late arrivals (managers: their branches only), biometric failures (owner/admin)
  * - employees: their leave decisions, upcoming shift, announcements to acknowledge, courses due
- * - everyone: new announcements
+ * - everyone: new announcements, and changes to their own role (who changed it, from the audit log)
  * Nothing is stored, so they can never go stale or leak across companies.
  */
 export async function getNotifications(session: Session): Promise<AppNotification[]> {
@@ -62,6 +62,9 @@ export async function getNotifications(session: Session): Promise<AppNotificatio
     for (const c of courses) out.push({ id: `course-${c.id}`, level: "medium", title: "A course is due soon", detail: `${c.course.title}, due ${c.dueDate ? c.dueDate.toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short" }) : "soon"}.`, href: "/academy", createdAt: now.toISOString() });
   }
 
+  // Everyone: their own role changes in the last 30 days, with who made them.
+  out.push(...(await roleChangeNotifications(session, now)));
+
   // Everyone: latest announcements (last 3 days) the user can see.
   const loc = role === "EMPLOYEE" ? (await db.employee.findFirst({ where: { id: employeeId ?? "", companyId }, select: { locationId: true } }))?.locationId ?? null : undefined;
   const scope = role === "EMPLOYEE" ? { OR: [{ locationId: null }, ...(loc ? [{ locationId: loc }] : [])] } : {};
@@ -69,4 +72,52 @@ export async function getNotifications(session: Session): Promise<AppNotificatio
   for (const p of posts) if (!out.some((n) => n.id === `ack-${p.id}`)) out.push({ id: `post-${p.id}`, level: "info", title: "New announcement", detail: p.title, href: "/connect", createdAt: p.createdAt.toISOString() });
 
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15);
+}
+
+const roleRank: Record<string, number> = { EMPLOYEE: 0, MANAGER: 1, ADMIN: 2, OWNER: 3 };
+const roleName = (role: unknown) => (typeof role === "string" && role ? role.charAt(0) + role.slice(1).toLowerCase() : "a new role");
+const roleOf = (value: unknown) => (value && typeof value === "object" && "role" in value ? (value as { role: unknown }).role : null);
+
+/** "You were promoted to Manager · by Ayesha Khan (Admin)". Read from the audit log written by the role change itself. */
+async function roleChangeNotifications(session: Session, now: Date): Promise<AppNotification[]> {
+  const changes = await db.auditLog.findMany({
+    where: {
+      companyId: session.companyId,
+      action: "user.role.change",
+      entity: "OrganizationMember",
+      entityId: session.membershipId,
+      createdAt: { gte: new Date(now.getTime() - 30 * 24 * HOUR) },
+    },
+    select: {
+      id: true,
+      before: true,
+      after: true,
+      createdAt: true,
+      user: {
+        select: {
+          name: true,
+          email: true,
+          memberships: { where: { companyId: session.companyId }, select: { role: true }, take: 1 },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 3,
+  });
+
+  return changes.map((change) => {
+    const from = roleOf(change.before);
+    const to = roleOf(change.after);
+    const promoted = (roleRank[String(to)] ?? 0) > (roleRank[String(from)] ?? 0);
+    const actor = change.user ? change.user.name || change.user.email : "An admin";
+    const actorRole = change.user?.memberships[0]?.role;
+    return {
+      id: `role-${change.id}`,
+      level: promoted ? "info" : "medium",
+      title: promoted ? `You were promoted to ${roleName(to)}` : `Your role was changed to ${roleName(to)}`,
+      detail: `By ${actor}${actorRole ? ` (${roleName(actorRole)})` : ""} · was ${roleName(from)} · ${change.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
+      href: "/settings?tab=roles",
+      createdAt: change.createdAt.toISOString(),
+    } satisfies AppNotification;
+  });
 }
