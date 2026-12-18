@@ -271,7 +271,31 @@ export function InsightsView({ data }: { data: DashboardData }) {
           title="Today's attendance activity"
         >
           {data.activity.length > 0 ? (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: one card per clock-in instead of a sideways-scrolling table. */}
+            <ul className="space-y-2 sm:hidden">
+              {data.activity.map((record, index) => (
+                <li
+                  key={`${record.employee}-${record.time}-${index}`}
+                  className="rounded-2xl border border-white/[0.08] bg-silk/70 p-3"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <b className="min-w-0 truncate">{record.employee}</b>
+                    <Badge tone={record.status === "late" ? "red" : "green"}>
+                      {record.status === "late" ? "Late" : "On time"}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-white/70">
+                    <span className="tabular-nums font-medium text-white/90">{record.time}</span>
+                    <span>·</span>
+                    <span>{record.action}</span>
+                    <span>·</span>
+                    <span>{record.branch}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="text-left text-xs text-white/65">
@@ -324,6 +348,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <p className="py-6 text-center text-sm text-white/65">
               No clock-ins recorded today.

@@ -13,9 +13,12 @@ import {
   Plus,
   Users,
   CalendarDays,
+  ChevronDown,
+  Fingerprint,
 } from "lucide-react";
 
 import { brand } from "@/config/brand";
+import { cn } from "@/lib/utils";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
 import { Field, Input, Select, Tabs, useToast } from "@/components/ui/kit";
@@ -167,6 +170,7 @@ export function SettingsView({
 
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [biometricOpen, setBiometricOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -1629,6 +1633,39 @@ export function SettingsView({
       {tab === "integrations" && (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {/* The live integration: a green card that opens its details below. */}
+            <button
+              type="button"
+              onClick={() => setBiometricOpen((open) => !open)}
+              aria-expanded={biometricOpen}
+              aria-controls="biometric-details"
+              className={cn(
+                "group animate-reveal rounded-3xl border p-5 text-left shadow-[0_10px_30px_-18px_rgba(4,120,87,0.55)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
+                biometricOpen
+                  ? "border-emerald-600 bg-gradient-to-br from-emerald-600 to-emerald-700 text-[#fffdf9]"
+                  : "border-emerald-500/40 bg-gradient-to-br from-emerald-50 to-emerald-100/70 text-emerald-900 hover:border-emerald-500/70",
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className={cn("grid h-8 w-8 place-items-center rounded-xl", biometricOpen ? "bg-[#fffdf9]/15" : "bg-emerald-600 text-[#fffdf9]")}>
+                  <Fingerprint size={16} />
+                </span>
+                <b className="flex-1 text-sm">ZKTeco biometric</b>
+                <ChevronDown size={16} className={cn("transition-transform", biometricOpen && "rotate-180")} />
+              </span>
+              <span className={cn("mt-3 block text-sm", biometricOpen ? "text-[#fffdf9]/85" : "text-emerald-900/75")}>
+                Sync existing attendance machines
+              </span>
+              <span className="mt-2 flex items-center justify-between gap-2">
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", biometricOpen ? "bg-[#fffdf9]/15" : "bg-emerald-600 text-[#fffdf9]")}>
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" /> Active
+                </span>
+                <span className={cn("text-xs font-medium", biometricOpen ? "text-[#fffdf9]/85" : "text-emerald-800")}>
+                  {biometricOpen ? "Hide details" : "View details"}
+                </span>
+              </span>
+            </button>
+
             {integrations
               .filter((integration) => integration.name !== "ZKTeco biometric")
               .map((integration, index) => (
@@ -1644,13 +1681,17 @@ export function SettingsView({
               ))}
           </div>
 
-          <GlassCard
-            title="ZKTeco biometric"
-            icon={<Plug size={15} />}
-            delay={100}
-          >
-            <BiometricSettings canManage={canManage} />
-          </GlassCard>
+          {biometricOpen && (
+            <div id="biometric-details">
+              <GlassCard
+                title="ZKTeco biometric"
+                icon={<Fingerprint size={15} />}
+                action={<Badge tone="green">Active</Badge>}
+              >
+                <BiometricSettings canManage={canManage} />
+              </GlassCard>
+            </div>
+          )}
         </div>
       )}
 

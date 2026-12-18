@@ -495,7 +495,51 @@ export function PulseView({
               icon={<HeartHandshake size={15} />}
               delay={80}
             >
-              <div className="overflow-x-auto">
+              {/* Phones: one card per employee instead of a sideways-scrolling table. */}
+              <ul className="space-y-2 sm:hidden">
+                {team.map((t) => (
+                  <li
+                    key={t.employeeId}
+                    className="rounded-2xl border border-white/[0.08] bg-silk/70 p-3"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={t.name} size={32} />
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <b className="block truncate">{t.name}</b>
+                        <span className="block truncate text-xs text-white/70">{t.role}</span>
+                      </span>
+                      {t.trend === null ? (
+                        <span className="text-xs text-white/60">—</span>
+                      ) : t.trend > 0 ? (
+                        <span className="flex items-center gap-1 text-xs text-emerald-300">
+                          <TrendingUp size={13} />+{t.trend.toFixed(1)}
+                        </span>
+                      ) : t.trend < 0 ? (
+                        <span className="flex items-center gap-1 text-xs text-red-300">
+                          <TrendingDown size={13} />
+                          {t.trend.toFixed(1)}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-white/65">0.0</span>
+                      )}
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-xs">
+                      {t.avg === null ? (
+                        <span className="text-white/60">Not rated</span>
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <Stars value={Math.round(t.avg)} size={12} />
+                          <b className="text-sm">{t.avg.toFixed(1)}</b>
+                        </span>
+                      )}
+                      <span className="tabular-nums text-white/70">
+                        {t.reviews} {t.reviews === 1 ? "review" : "reviews"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full min-w-[520px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-white/65">

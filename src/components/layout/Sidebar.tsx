@@ -235,7 +235,7 @@ export function Sidebar({
         )}
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto pr-1">
+      <nav className="scroll-dark flex-1 space-y-5 overflow-y-auto pr-1">
         {navigation.map((group, gi) => (
           <div key={gi}>
             {group.title && (

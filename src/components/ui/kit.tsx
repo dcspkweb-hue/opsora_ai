@@ -7,17 +7,17 @@ import { cn } from "@/lib/utils";
 /* ---------- Tabs (pill style, like the reference) ---------- */
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: readonly { id: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; className?: string }) {
   return (
-    <div role="tablist" className={cn("glass-inset inline-flex max-w-full flex-wrap gap-1 rounded-full p-1", className)}>
+    <div role="tablist" className={cn("glass-inset inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1 no-scrollbar", className)}>
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={cn("rounded-full px-4 py-1.5 text-sm font-medium transition", value === t.id ? "bg-silk text-navy-900 shadow" : "text-white/70 hover:text-white")}
+          className={cn("shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition", value === t.id ? "bg-navy-700 text-silk shadow-[0_6px_14px_-6px_rgba(40,36,95,0.7)]" : "text-white/70 hover:bg-white/10 hover:text-white")}
         >
           {t.label}
-          {t.count != null && <span className={cn("ml-1.5 rounded-full px-1.5 text-[11px]", value === t.id ? "bg-navy-700 text-silk" : "bg-white/10")}>{t.count}</span>}
+          {t.count != null && <span className={cn("ml-1.5 rounded-full px-1.5 text-[11px]", value === t.id ? "bg-gold-400 text-navy-900" : "bg-white/10")}>{t.count}</span>}
         </button>
       ))}
     </div>

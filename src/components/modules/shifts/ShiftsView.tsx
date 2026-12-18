@@ -275,7 +275,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 <ChevronRight size={16} />
               </button>
               <div className="flex-1" />
-              <Select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="!w-48 !py-2">
+              <Select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="min-w-0 flex-1 !py-2 sm:!w-48 sm:flex-none">
                 {["All branches", ...data.branches].map((b) => (
                   <option key={b}>{b}</option>
                 ))}
@@ -397,7 +397,32 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
             delay={100}
             action={<Badge tone="gold">live</Badge>}
           >
-            <div className="overflow-x-auto">
+            {/* Phones: one card per person instead of a sideways-scrolling table. */}
+            <ul className="space-y-2 sm:hidden">
+              {data.live.length === 0 ? (
+                <li className="py-6 text-center text-sm text-white/65">No attendance records for today.</li>
+              ) : (
+                data.live.map((l) => (
+                  <li key={l.id} className="rounded-2xl border border-white/[0.08] bg-silk/70 p-3">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={l.name} size={32} />
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <b className="block truncate">{l.name}</b>
+                        <span className="block truncate text-xs text-white/70">{l.branch}</span>
+                      </span>
+                      <Badge tone={l.status === "on-time" ? "green" : l.status === "late" ? "red" : l.status === "missing" ? "gold" : "navy"}>
+                        {l.status === "late" ? `late ${l.minutesLate}m` : l.status.replace("-", " ")}
+                      </Badge>
+                    </div>
+                    <p className="mt-2 flex justify-between border-t border-white/[0.06] pt-2 text-xs text-white/70">
+                      <span>Clock in <b className="tabular-nums text-white/90">{l.time ?? "—"}</b></span>
+                      <span>{l.method ?? "—"}</span>
+                    </p>
+                  </li>
+                ))
+              )}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="text-left text-xs text-white/65">

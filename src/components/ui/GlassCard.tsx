@@ -39,7 +39,7 @@ export function GlassCard({
         </header>
       )}
       <div className={cn("relative flex-1", bodyClassName)}>
-        {ready ? <div className="h-full animate-reveal">{children}</div> : (skeleton ?? <DefaultSkeleton />)}
+        {ready ? <div className={cn("h-full animate-reveal", bodyClassName)}>{children}</div> : (skeleton ?? <DefaultSkeleton />)}
       </div>
     </section>
   );

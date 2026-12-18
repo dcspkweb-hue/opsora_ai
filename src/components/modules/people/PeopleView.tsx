@@ -208,14 +208,48 @@ export function PeopleView({
                 <Search size={15} className="absolute left-3.5 top-3 text-white/60" />
                 <Input aria-label="Search people" placeholder="Search name, role, phone…" value={q} onChange={(e) => setQ(e.target.value)} className="!pl-10" />
               </label>
-              <Select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="!w-40">
+              <Select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} className="min-w-[140px] flex-1 sm:!w-40 sm:flex-none">
                 {branches.map((b) => <option key={b} value={b}>{b === "All" ? "All branches" : b}</option>)}
               </Select>
-              <Select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value)} className="!w-44">
+              <Select aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value)} className="min-w-[140px] flex-1 sm:!w-44 sm:flex-none">
                 {depts.map((d) => <option key={d} value={d}>{d === "All" ? "All departments" : d}</option>)}
               </Select>
             </div>
-            <div className="overflow-x-auto">
+            {/* Phones: one card per person instead of a sideways-scrolling table. */}
+            <ul className="space-y-2 sm:hidden">
+              {filtered.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(p.id)}
+                    className={cn(
+                      "w-full rounded-2xl border border-white/[0.08] bg-silk/70 p-3 text-left transition hover:border-gold-400/50",
+                      selected?.id === p.id && "border-gold-400/70 bg-gold-400/[0.08]",
+                    )}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Avatar name={p.name} size={36} />
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <b className="block truncate">{p.name}</b>
+                        <span className="block truncate text-xs text-white/70">{p.jobTitle}</span>
+                      </span>
+                      <Badge tone={statusTone[p.status]}>{p.status}</Badge>
+                    </span>
+                    <span className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
+                      <span className="text-white/60">Branch</span>
+                      <span className="truncate text-right text-white/90">{p.branch}</span>
+                      <span className="text-white/60">Department</span>
+                      <span className="truncate text-right text-white/90">{p.department}</span>
+                      <span className="text-white/60">Joined</span>
+                      <span className="text-right tabular-nums text-white/90">{new Date(p.joined).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</span>
+                      {p.phone && <><span className="text-white/60">Phone</span><span className="truncate text-right text-white/90">{p.phone}</span></>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {filtered.length === 0 && <li><Empty text="No one matches these filters." /></li>}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="text-left text-xs text-white/65">
@@ -265,7 +299,7 @@ export function PeopleView({
                 onChange={setPtab}
               />
               {ptab === "overview" && (
-                <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="grid grid-cols-2 gap-2.5 text-sm">
                   <Info label="Manager" value={selected.manager} />
                   <Info
                     label="Leave left"
@@ -467,7 +501,7 @@ export function PeopleView({
 
 function Info({ label, value, wide }: { label: string; value: React.ReactNode; wide?: boolean }) {
   return (
-    <div className={cn("glass-inset rounded-xl p-2.5", wide && "col-span-2")}>
+    <div className={cn("glass-inset rounded-xl px-3 py-2.5", wide && "col-span-2")}>
       <div className="text-[11px] text-white/65">{label}</div>
       <div className="mt-0.5 truncate font-medium">{value}</div>
     </div>

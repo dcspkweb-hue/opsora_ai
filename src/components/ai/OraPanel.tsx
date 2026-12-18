@@ -134,7 +134,7 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
         )}
         <div ref={end} />
       </div>
-      <div className="flex gap-2 overflow-x-auto px-4 pb-3 sm:flex-wrap sm:px-5 [&::-webkit-scrollbar]:hidden">
+      <div className="flex gap-2 overflow-x-auto px-4 pb-3 sm:flex-wrap sm:px-5 no-scrollbar">
         {suggestions.map((s) => (
           <button key={s} onClick={() => ask(s)} disabled={busy} className="shrink-0 rounded-full border border-white/15 px-3 py-1 text-xs text-white/80 transition hover:border-gold-400/70 hover:text-white disabled:opacity-50">
             {s}

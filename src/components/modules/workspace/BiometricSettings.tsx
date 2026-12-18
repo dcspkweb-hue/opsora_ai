@@ -1036,7 +1036,61 @@ export function BiometricSettings({
                     </p>
                 ) : (
                     <>
-                        <div className="overflow-x-auto">
+                        {/* Phones: one card per punch instead of a sideways-scrolling table. */}
+                        <ul className="space-y-2 sm:hidden">
+                            {punches.map((punch) => (
+                                <li key={punch.id} className="rounded-2xl border border-white/[0.08] bg-silk/70 p-3 text-sm">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            {punch.employee ? (
+                                                <>
+                                                    <p className="truncate font-medium text-white">
+                                                        {punch.employee.firstName} {punch.employee.lastName}
+                                                    </p>
+                                                    <p className="truncate text-xs text-white/60">
+                                                        {punch.employee.jobTitle ?? "Employee"} · PIN {punch.pin}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <p className="text-amber-200">Unmapped PIN {punch.pin}</p>
+                                            )}
+                                        </div>
+                                        <span
+                                            className={`shrink-0 rounded-full px-2 py-1 text-xs ${punch.status === "PROCESSED"
+                                                ? "bg-emerald-400/10 text-emerald-200"
+                                                : punch.status === "FAILED"
+                                                    ? "bg-red-400/10 text-red-200"
+                                                    : punch.status === "IGNORED"
+                                                        ? "bg-white/10 text-white/70"
+                                                        : "bg-amber-400/10 text-amber-200"
+                                                }`}
+                                        >
+                                            {punch.status}
+                                        </span>
+                                    </div>
+                                    <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
+                                        <dt className="text-white/60">Punch time</dt>
+                                        <dd className="text-right text-white/90">{new Date(punch.occurredAt).toLocaleString()}</dd>
+                                        <dt className="text-white/60">Received</dt>
+                                        <dd className="text-right text-white/70">{new Date(punch.receivedAt).toLocaleString()}</dd>
+                                    </dl>
+                                    {punch.errorMessage && (
+                                        <p className="mt-2 text-xs text-red-300">{punch.errorMessage}</p>
+                                    )}
+                                    {punch.status === "FAILED" && (
+                                        <button
+                                            type="button"
+                                            disabled={saving}
+                                            className={`${buttonClass} mt-2.5 w-full`}
+                                            onClick={() => void retryPunch(punch)}
+                                        >
+                                            Retry
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="hidden overflow-x-auto sm:block">
                             <table className="w-full min-w-[700px] text-left text-sm">
                                 <thead>
                                     <tr className="border-b border-white/10 text-xs text-white/65">

@@ -140,7 +140,7 @@ export function HeroScreen() {
 
         <div className="grid sm:grid-cols-[132px_1fr]">
           {/* module tabs: sidebar on sm+, scroll row on mobile */}
-          <nav aria-label="Modules" className="flex gap-1 overflow-x-auto border-b border-navy-700/10 bg-navy-700/[0.04] p-2 sm:flex-col sm:border-b-0 sm:border-r [&::-webkit-scrollbar]:hidden">
+          <nav aria-label="Modules" className="flex gap-1 overflow-x-auto border-b border-navy-700/10 bg-navy-700/[0.04] p-2 sm:flex-col sm:border-b-0 sm:border-r no-scrollbar">
             {landingModules.map((mod, idx) => (
               <button key={mod.key} onClick={() => setI(idx)} aria-pressed={idx === i} className={cn("flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold transition", idx === i ? "bg-navy-700 text-silk shadow-md" : "text-navy-700/70 hover:bg-navy-700/10")}>
                 <span className={cn("grid size-6 place-items-center rounded-lg", idx === i ? "bg-gold-400 text-navy-900 animate-tab-glow" : "bg-navy-700/10")}><NavIcon name={mod.icon} size={13} /></span>

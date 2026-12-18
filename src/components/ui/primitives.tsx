@@ -37,7 +37,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
         <button
           key={o}
           onClick={() => onChange(o)}
-          className={cn("rounded-full px-3.5 py-1 text-xs font-semibold transition", value === o ? "bg-silk text-navy-900 shadow" : "text-white/70 hover:text-white")}
+          className={cn("rounded-full px-3.5 py-1 text-xs font-semibold transition", value === o ? "bg-navy-700 text-silk shadow-[0_6px_14px_-6px_rgba(40,36,95,0.7)]" : "text-white/70 hover:bg-white/10 hover:text-white")}
         >
           {o}
         </button>

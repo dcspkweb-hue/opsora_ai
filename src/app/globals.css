@@ -100,8 +100,8 @@
   @apply backdrop-blur-[16px] backdrop-saturate-150;
 }
 @utility glass-inset {
-  background: rgb(40 36 95 / 0.06);
-  border: 1px solid rgb(40 36 95 / 0.14);
+  background: linear-gradient(180deg, #f6f7fe, #f1f2fb);
+  border: 1px solid rgb(40 36 95 / 0.1);
 }
 @utility skeleton {
   background: linear-gradient(90deg, rgb(40 36 95 / 0.05) 0%, rgb(40 36 95 / 0.12) 50%, rgb(40 36 95 / 0.05) 100%);
@@ -194,3 +194,21 @@
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 72%);
 }
+
+/* ---------- Scrollbars: thin, rounded, brand colours ----------
+   Light surfaces: navy thumb on a clear track. Navy surfaces (sidebar): gold thumb.
+   Standard properties cover Chrome, Edge and Firefox; the ::-webkit rules cover Safari. */
+html { scrollbar-color: rgb(40 36 95 / 0.45) rgb(243 238 227 / 0.6); }
+* { scrollbar-width: thin; scrollbar-color: rgb(40 36 95 / 0.3) transparent; }
+.scroll-dark { scrollbar-color: rgb(251 174 68 / 0.6) transparent; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(40 36 95 / 0.3); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgb(251 174 68 / 0.8); }
+.scroll-dark::-webkit-scrollbar-thumb { background-color: rgb(251 174 68 / 0.6); }
+.scroll-dark::-webkit-scrollbar-thumb:hover { background-color: rgb(251 174 68 / 0.9); }
+/* Strips that scroll sideways (tabs, chips) keep their scroll but hide the bar. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
