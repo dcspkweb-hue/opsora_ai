@@ -16,6 +16,8 @@ export type Person = {
   leaveLeft: number | null;
   attendance: number | null;
   rating: number | null;
+  /** Photo the employee uploaded from "My profile" (null when they have none or no account). */
+  avatarUrl?: string | null;
   documents: {
     name: string;
     status: "ok" | "expiring" | "missing";

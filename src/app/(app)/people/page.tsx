@@ -147,6 +147,7 @@ export default async function PeoplePage() {
     attendance: null,
     rating: null,
     documents: [],
+    avatarUrl: employee.user?.avatarUrl ?? null,
   }));
 
   const leave: LeaveRequest[] = leaveRequests.map((request) => ({

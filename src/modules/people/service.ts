@@ -72,6 +72,8 @@ export async function listEmployees(
       manager: {
         select: { id: true, firstName: true, lastName: true },
       },
+      // Only the photo from the linked login account, nothing else about the user.
+      user: { select: { avatarUrl: true } },
     },
     orderBy: { firstName: "asc" },
   });

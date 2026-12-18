@@ -228,7 +228,7 @@ export function PeopleView({
                     )}
                   >
                     <span className="flex items-center gap-3">
-                      <Avatar name={p.name} size={36} />
+                      <Avatar name={p.name} size={36} src={p.avatarUrl} />
                       <span className="min-w-0 flex-1 leading-tight">
                         <b className="block truncate">{p.name}</b>
                         <span className="block truncate text-xs text-white/70">{p.jobTitle}</span>
@@ -265,14 +265,14 @@ export function PeopleView({
                     >
                       <td className="px-3 py-2.5">
                         <span className="flex items-center gap-2.5">
-                          <Avatar name={p.name} size={30} />
+                          <Avatar name={p.name} size={30} src={p.avatarUrl} />
                           <span className="leading-tight"><b className="block">{p.name}</b><span className="text-xs text-white/65">{p.phone}</span></span>
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-white/90">{p.jobTitle}</td>
-                      <td className="px-3 py-2.5 text-white/90">{p.branch}</td>
-                      <td className="px-3 py-2.5 text-white/90">{p.department}</td>
-                      <td className="px-3 py-2.5 tabular-nums text-white/70">{new Date(p.joined).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</td>
+                      <td className={cellCls(p.jobTitle)}>{p.jobTitle}</td>
+                      <td className={cellCls(p.branch)}>{p.branch}</td>
+                      <td className={cellCls(p.department)}>{p.department}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-white/70">{new Date(p.joined).toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</td>
                       <td className="px-3 py-2.5"><Badge tone={statusTone[p.status]}>{p.status}</Badge></td>
                     </tr>
                   ))}
@@ -286,7 +286,7 @@ export function PeopleView({
           {selected && (
             <GlassCard className="col-span-12 xl:col-span-4" delay={160} bodyClassName="space-y-4">
               <div className="flex items-center gap-3">
-                <Avatar name={selected.name} size={56} />
+                <Avatar name={selected.name} size={56} src={selected.avatarUrl} />
                 <div>
                   <h3 className="text-lg font-semibold">{selected.name}</h3>
                   <p className="text-xs text-white/70">{selected.jobTitle} · {selected.branch}</p>
@@ -506,6 +506,12 @@ function Info({ label, value, wide }: { label: string; value: React.ReactNode; w
       <div className="mt-0.5 truncate font-medium">{value}</div>
     </div>
   );
+}
+
+/** Directory cells: keep values on one line, and fade the "not set yet" placeholders. */
+const unsetValues = new Set(["Not specified", "Not assigned"]);
+function cellCls(value: string) {
+  return cn("whitespace-nowrap px-3 py-2.5", unsetValues.has(value) ? "text-xs italic text-white/50" : "text-white/90");
 }
 
 function DocList({ docs }: { docs: Person["documents"] }) {
