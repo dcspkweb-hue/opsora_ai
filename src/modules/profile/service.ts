@@ -90,6 +90,17 @@ export async function updateProfile(session: Session, input: z.infer<typeof prof
 const AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
+/** True when the bytes start with a JPEG, PNG, GIF or WebP signature. */
+export function looksLikeImage(b: Uint8Array) {
+  const at = (offset: number, ...bytes: number[]) => bytes.every((v, i) => b[offset + i] === v);
+  return (
+    at(0, 0xff, 0xd8, 0xff) || // JPEG
+    at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) || // PNG
+    at(0, 0x47, 0x49, 0x46, 0x38) || // GIF8
+    (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) // RIFF....WEBP
+  );
+}
+
 /** Upload a new profile photo to Cloudinary (cropped to a 256px square) and drop the old one. */
 export async function uploadAvatar(session: Session, file: File) {
   if (!AVATAR_TYPES.has(file.type)) {
@@ -108,6 +119,12 @@ export async function uploadAvatar(session: Session, file: File) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  // The browser's declared type can be faked: check the file's real signature too, so an
+  // HTML/SVG/script file renamed to .png is refused before it goes anywhere.
+  if (buffer.length > AVATAR_MAX_BYTES || !looksLikeImage(buffer)) {
+    throw new ApiError(400, "Please choose a JPG, PNG, WebP or GIF image");
+  }
 
   const result = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(

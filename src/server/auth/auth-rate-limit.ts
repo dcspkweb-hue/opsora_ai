@@ -9,17 +9,26 @@ type AuthRateLimitOptions = {
     windowMs: number;
 };
 
-function getClientIp(req: Request): string {
-    // These headers must be set/sanitized by your trusted hosting proxy.
-    const forwardedFor = req.headers.get("x-forwarded-for");
+const IP_SHAPE = /^[0-9a-fA-F:.]{3,45}$/;
 
-    if (forwardedFor) {
-        return forwardedFor.split(",")[0].trim() || "unknown";
-    }
+/**
+ * The caller's IP, for rate limiting. Headers set by the hosting platform come first
+ * (Vercel and Railway overwrite these, so a client can't forge them). The left-most
+ * X-Forwarded-For entry is chosen by the client, so we use the right-most one instead:
+ * that's the address our own proxy saw.
+ */
+export function getClientIp(req: Request): string {
+    const pick = (value: string | null | undefined) => {
+        const ip = value?.trim();
+        return ip && IP_SHAPE.test(ip) ? ip : null;
+    };
+
+    const forwarded = req.headers.get("x-forwarded-for")?.split(",") ?? [];
 
     return (
-        req.headers.get("x-real-ip")?.trim() ||
-        req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
+        pick(req.headers.get("x-vercel-forwarded-for")?.split(",")[0]) ||
+        pick(req.headers.get("x-real-ip")) ||
+        pick(forwarded[forwarded.length - 1]) ||
         "unknown"
     );
 }

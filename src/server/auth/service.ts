@@ -287,6 +287,10 @@ export async function resendVerificationEmail(
 // --------------------------------------------------
 
 
+/** A bcrypt hash (cost 12) of a random value, made once per server; never matches a real password. */
+let timingDummyHash: Promise<string> | null = null;
+const dummyHash = () => (timingDummyHash ??= bcrypt.hash(crypto.randomUUID(), 12));
+
 export async function login(
   input: z.infer<typeof loginSchema>,
 ) {
@@ -308,7 +312,10 @@ export async function login(
     },
   });
 
-  if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+  // Always run bcrypt, even for unknown emails, so response time doesn't reveal
+  // which emails have accounts (user enumeration by timing).
+  const passwordOk = await bcrypt.compare(input.password, user?.passwordHash ?? (await dummyHash()));
+  if (!user || !passwordOk) {
     throw new ApiError(401, "Wrong email or password");
   }
 

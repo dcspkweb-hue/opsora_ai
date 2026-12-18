@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode, Suspense } from "react";
+import { useEffect, useState, type ReactNode, Suspense } from "react";
+import { ASK_ORA_EVENT } from "@/lib/ask-ora";
 import { Compass, Menu, Sparkles } from "lucide-react";
 import { brand } from "@/config/brand";
 import { OraPanel } from "@/components/ai/OraPanel";
@@ -12,10 +13,10 @@ import { CommandSearch } from "./CommandSearch";
 import { NotificationBell } from "./NotificationBell";
 import { FeatureFlagsProvider, useFeatureFlags } from "./FeatureFlags";
 
-/** Ora is for managers and above (its API says so), and only while the company has it switched on. */
+/** Every role can ask Ora (it only sees what that role may see) while the company has it switched on. */
 function useCanAskOra() {
-  const { isOn, hasRole } = useFeatureFlags();
-  return isOn("ora") && hasRole("MANAGER");
+  const { isOn, role } = useFeatureFlags();
+  return role !== null && isOn("ora");
 }
 
 function AskOraButton({ onClick }: { onClick: () => void }) {
@@ -41,6 +42,11 @@ function Shell({ children, user }: { children: ReactNode; user: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [ora, setOra] = useState(false);
   const [tour, setTour] = useState(false);
+  useEffect(() => {
+    const open = () => setOra(true);
+    window.addEventListener(ASK_ORA_EVENT, open);
+    return () => window.removeEventListener(ASK_ORA_EVENT, open);
+  }, []);
 
   return (
     <ToastProvider>

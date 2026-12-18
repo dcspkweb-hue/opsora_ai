@@ -126,6 +126,11 @@ model Company {
   biometricAgents   BiometricAgent[]
   biometricMappings BiometricEmployeeMapping[]
   biometricPunches  BiometricPunch[]
+  taskBoards        TaskBoard[]
+  taskCards         TaskCard[]
+  chatRooms         ChatRoom[]
+  chatMessages      ChatMessage[]
+  tickets           Ticket[]
 }
 
 model Location {
@@ -186,6 +191,16 @@ model User {
   createdCourses          Course[]             @relation("CourseCreator")
   uploadedCourseMaterials CourseMaterial[]     @relation("CourseMaterialUploader")
   courseEnrollments       CourseEnrollment[]
+  taskBoardsCreated       TaskBoard[]          @relation("TaskBoardCreator")
+  taskBoardMemberships    TaskBoardMember[]
+  tasksAssigned           TaskCard[]           @relation("TaskAssignee")
+  tasksCreated            TaskCard[]           @relation("TaskCreator")
+  chatRoomsCreated        ChatRoom[]           @relation("ChatRoomCreator")
+  chatMemberships         ChatMember[]
+  chatMessages            ChatMessage[]        @relation("ChatSender")
+  ticketsCreated          Ticket[]             @relation("TicketCreator")
+  ticketsAssigned         Ticket[]             @relation("TicketAssignee")
+  ticketComments          TicketComment[]      @relation("TicketCommentAuthor")
 
   createdAt DateTime @default(now())
 
@@ -867,4 +882,189 @@ model Lead {
 
   @@index([createdAt])
   @@index([status])
+}
+
+// ─────────────────────────── Tasks (Trello-style boards) ───────────────────────────
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum WorkPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+/// A board belongs to one company; only its members (and owners/admins) can see it.
+model TaskBoard {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdById String?
+  createdBy   User?    @relation("TaskBoardCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  archived    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members TaskBoardMember[]
+  cards   TaskCard[]
+
+  @@index([companyId, archived])
+}
+
+model TaskBoardMember {
+  id      String    @id @default(cuid())
+  boardId String
+  board   TaskBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedAt DateTime  @default(now())
+
+  @@unique([boardId, userId])
+  @@index([userId])
+}
+
+model TaskCard {
+  id          String       @id @default(cuid())
+  companyId   String
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  boardId     String
+  board       TaskBoard    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    WorkPriority @default(MEDIUM)
+  assigneeId  String?
+  assignee    User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  dueDate     DateTime?
+  /// [{ "text": "...", "done": false }] — drives progress while the card is in progress.
+  checklist   Json         @default("[]")
+  position    Float        @default(0)
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  tickets Ticket[]
+
+  @@index([boardId, status, position])
+  @@index([companyId, assigneeId, status])
+}
+
+// ─────────────────────────── Organisation chat ───────────────────────────
+
+enum ChatKind {
+  DIRECT
+  GROUP
+}
+
+/// One-to-one or group conversation inside one company. Only members can read it;
+/// the company owner can review all conversations (read-only, and the review is audited).
+model ChatRoom {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind          ChatKind
+  name          String?
+  /// For DIRECT rooms: "<companyId>:<userA>:<userB>" (ids sorted) so a pair has one room.
+  directKey     String?  @unique
+  createdById   String?
+  createdBy     User?    @relation("ChatRoomCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@index([companyId, lastMessageAt])
+}
+
+model ChatMember {
+  id         String    @id @default(cuid())
+  roomId     String
+  room       ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime?
+  joinedAt   DateTime  @default(now())
+
+  @@unique([roomId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roomId    String
+  room      ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  String?
+  sender    User?    @relation("ChatSender", fields: [senderId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([companyId, createdAt])
+}
+
+// ─────────────────────────── Tickets ───────────────────────────
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  ON_HOLD
+  RESOLVED
+  CLOSED
+}
+
+model Ticket {
+  id          String       @id @default(cuid())
+  companyId   String
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// Per-company running number shown as #12.
+  number      Int
+  title       String
+  description String
+  category    String       @default("General")
+  status      TicketStatus @default(OPEN)
+  priority    WorkPriority @default(MEDIUM)
+  createdById String?
+  createdBy   User?        @relation("TicketCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assigneeId  String?
+  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  taskCardId  String?
+  taskCard    TaskCard?    @relation(fields: [taskCardId], references: [id], onDelete: SetNull)
+  dueDate     DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  comments TicketComment[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([assigneeId, status])
+  @@index([createdById])
+}
+
+model TicketComment {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation("TicketCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
 }

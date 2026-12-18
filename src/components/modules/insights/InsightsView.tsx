@@ -25,7 +25,8 @@ export function InsightsView({ data }: { data: DashboardData }) {
       const response = await fetch("/api/v1/ai/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: question }),
+        // A one-off question: no earlier chat as context.
+        body: JSON.stringify({ message: question, since: Date.now() }),
       });
 
       const result = await response.json();

@@ -17,5 +17,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // App pages only — not the API (it answers 401 itself), login, static files or icons.
-  matcher: ["/dashboard/:path*", "/shifts/:path*", "/people/:path*", "/insights/:path*", "/academy/:path*", "/connect/:path*", "/pulse/:path*", "/automations/:path*", "/settings/:path*"],
+  matcher: ["/dashboard/:path*", "/shifts/:path*", "/people/:path*", "/insights/:path*", "/academy/:path*", "/connect/:path*", "/pulse/:path*", "/automations/:path*", "/settings/:path*", "/tasks/:path*", "/chat/:path*", "/tickets/:path*"],
 };

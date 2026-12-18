@@ -109,11 +109,7 @@ export function LoginForm() {
         window.location.search,
       ).get("next");
 
-      router.push(
-        next?.startsWith("/") && !next.startsWith("//")
-          ? next
-          : "/dashboard",
-      );
+      router.push(safeNext(next));
 
       router.refresh();
     } catch (err) {
@@ -248,4 +244,18 @@ export function LoginForm() {
       </div>
     </form>
   );
+}
+
+/**
+ * Only same-site paths are allowed after sign-in. Blocks open redirects such as
+ * "//evil.com", "/\\evil.com" (browsers read a backslash as a slash) and "javascript:".
+ */
+function safeNext(next: string | null): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f]/.test(next)) return "/dashboard";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : "/dashboard";
+  } catch {
+    return "/dashboard";
+  }
 }

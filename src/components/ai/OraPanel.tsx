@@ -1,17 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ASK_ORA_EVENT } from "@/lib/ask-ora";
 import Link from "next/link";
-import { Check, CalendarClock, Loader2, Megaphone, Send, Sparkles, UserCheck, X } from "lucide-react";
+import { Check, CalendarClock, Loader2, Megaphone, RotateCcw, Send, Sparkles, UserCheck, X } from "lucide-react";
 import { brand } from "@/config/brand";
 import { cn } from "@/lib/utils";
+import { useFeatureFlags } from "@/components/layout/FeatureFlags";
 
-type Proposal = { id: string; type: "leave_decision" | "assign_shift" | "announcement"; summary: string; params: Record<string, unknown> };
+/** `token` is Ora's signature: the server only runs a proposal exactly as Ora prepared it. */
+type Proposal = { id: string; type: "leave_decision" | "assign_shift" | "announcement"; summary: string; params: Record<string, unknown>; token: string };
 type Step = { tool: string; label: string };
 type Msg = { from: "me" | "ora"; text: string; actions?: { label: string; href: string }[]; steps?: Step[]; proposals?: Proposal[] };
 type ProposalState = "idle" | "running" | "done" | "dismissed" | { error: string };
 
-const suggestions = ["Review pending leaves", "Fill tomorrow's open shifts", "Who is late today?", "Draft an announcement", "Today's brief"];
+const managerSuggestions = ["Review pending leaves", "Fill tomorrow's open shifts", "Who is late today?", "Draft an announcement", "Today's brief"];
+const employeeSuggestions = ["When is my next shift?", "How much leave do I have left?", "Was I late this week?", "My goals", "Any new announcements?"];
+const greeting = (manager: boolean) =>
+  manager
+    ? `Hi! I'm ${brand.assistant}, your operations copilot. I can look up shifts, attendance, leave and people, then prepare actions like approving leave or filling open shifts for you to confirm.`
+    : `Hi! I'm ${brand.assistant}. Ask me about your shifts, attendance, leave balance, goals, training or company announcements.`;
 const proposalIcon = { leave_decision: UserCheck, assign_shift: CalendarClock, announcement: Megaphone } as const;
 
 /**
@@ -20,7 +28,13 @@ const proposalIcon = { leave_decision: UserCheck, assign_shift: CalendarClock, a
  * is a card the user must confirm; nothing changes until they do.
  */
 export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "ora", text: `Hi! I'm ${brand.assistant}, your operations copilot. I can look up shifts, attendance, leave and people, then prepare actions like approving leave or filling open shifts for you to confirm.` }]);
+  const { role } = useFeatureFlags();
+  const manager = role !== null && role !== "EMPLOYEE";
+  const suggestions = manager ? managerSuggestions : employeeSuggestions;
+  // The greeting follows the role; the chat itself only holds real exchanges.
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  // When this chat started: the server only uses this chat's earlier turns as context.
+  const chatStart = useRef<number | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [states, setStates] = useState<Record<string, ProposalState>>({});
@@ -31,12 +45,12 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
 
   const ask = async (q: string) => {
     if (!q.trim() || busy) return;
-    const history = msgs.slice(-12).map((m) => ({ role: (m.from === "me" ? "user" : "assistant") as "user" | "assistant", content: m.text }));
+    chatStart.current ??= Date.now();
     setMsgs((m) => [...m, { from: "me", text: q }]);
     setText("");
     setBusy(true);
     try {
-      const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q, history }) });
+      const r = await fetch("/api/v1/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q, since: chatStart.current }) });
       const data = await r.json();
       setMsgs((m) => [...m, r.ok ? { from: "ora", text: data.answer, actions: data.actions, steps: data.steps, proposals: data.proposals } : { from: "ora", text: data.error ?? "Something went wrong." }]);
     } catch {
@@ -46,10 +60,24 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
     }
   };
 
+  // Other pages (task boards, tickets) can hand Ora a question through a window event.
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
+      if (typeof prompt === "string") void askRef.current(prompt.slice(0, 1000));
+    };
+    window.addEventListener(ASK_ORA_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_ORA_EVENT, onAsk);
+  }, []);
+
   const confirm = async (p: Proposal) => {
     setStates((s) => ({ ...s, [p.id]: "running" }));
     try {
-      const r = await fetch("/api/v1/ai/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: p.type, params: p.params }) });
+      const r = await fetch("/api/v1/ai/actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: p.type, params: p.params, token: p.token }) });
       const data = await r.json().catch(() => ({}));
       setStates((s) => ({ ...s, [p.id]: r.ok ? "done" : { error: data.error ?? "Could not complete this action." } }));
     } catch {
@@ -72,11 +100,28 @@ export function OraPanel({ open, onClose }: { open: boolean; onClose: () => void
           </span>
           {brand.assistant} <span className="text-white/60">· AI Agent</span>
         </div>
-        <button onClick={onClose} className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close copilot">
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-1">
+          {msgs.length > 0 && (
+            <button
+              onClick={() => {
+                setMsgs([]);
+                setStates({});
+                chatStart.current = null;
+              }}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-50"
+              title="Start a new chat"
+            >
+              <RotateCcw size={13} /> New chat
+            </button>
+          )}
+          <button onClick={onClose} className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close copilot">
+            <X size={18} />
+          </button>
+        </div>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+        <div className="glass-strong max-w-[92%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm">{greeting(manager)}</div>
         {msgs.map((m, i) => (
           <div key={i} className={cn("max-w-[92%] animate-reveal", m.from === "me" ? "ml-auto" : "")}>
             {m.steps?.length ? (

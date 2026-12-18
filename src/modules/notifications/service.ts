@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
-import type { Session } from "@/server/auth/session";
+import { hasFeature, type Session } from "@/server/auth/session";
+import { unreadTotal } from "@/modules/chat/service";
 import { scopeLocationIds } from "@/server/auth/scope";
 
 export type AppNotification = {
@@ -65,6 +66,13 @@ export async function getNotifications(session: Session): Promise<AppNotificatio
   // Everyone: their own role changes in the last 30 days, with who made them.
   out.push(...(await roleChangeNotifications(session, now)));
 
+  // Everyone: tasks and tickets handed to them, ticket updates, unread chats.
+  // Fail soft: a missing table (e.g. a database not migrated yet) must not break the bell.
+  out.push(...(await workNotifications(session, now).catch((err) => {
+    console.error("work notifications failed", err);
+    return [] as AppNotification[];
+  })));
+
   // Everyone: latest announcements (last 3 days) the user can see.
   const loc = role === "EMPLOYEE" ? (await db.employee.findFirst({ where: { id: employeeId ?? "", companyId }, select: { locationId: true } }))?.locationId ?? null : undefined;
   const scope = role === "EMPLOYEE" ? { OR: [{ locationId: null }, ...(loc ? [{ locationId: loc }] : [])] } : {};
@@ -121,4 +129,46 @@ async function roleChangeNotifications(session: Session, now: Date): Promise<App
       createdAt: change.createdAt.toISOString(),
     } satisfies AppNotification;
   });
+}
+
+const workActions = ["task.assign", "ticket.assign", "ticket.status", "ticket.comment"];
+const statusWord = (v: unknown) => (typeof v === "string" ? v.charAt(0) + v.slice(1).toLowerCase().replace("_", " ") : "updated");
+const field = (v: unknown, k: string) => (v && typeof v === "object" && k in v ? (v as Record<string, unknown>)[k] : undefined);
+
+/**
+ * Work events for this user, read from the audit log (last 14 days). An event only
+ * reaches the person it names (the assignee, or the people listed in "notify"), and
+ * never the person who caused it.
+ */
+async function workNotifications(session: Session, now: Date): Promise<AppNotification[]> {
+  const { companyId, userId } = session;
+  const tasksOn = hasFeature(session, "tasks");
+  const ticketsOn = hasFeature(session, "tickets");
+  const out: AppNotification[] = [];
+  if (tasksOn || ticketsOn) {
+    const logs = await db.auditLog.findMany({
+      where: { companyId, action: { in: workActions.filter((a) => (a.startsWith("task") ? tasksOn : ticketsOn)) }, createdAt: { gte: new Date(now.getTime() - 14 * 24 * HOUR) }, userId: { not: userId } },
+      orderBy: { createdAt: "desc" },
+      take: 300,
+      select: { id: true, action: true, entityId: true, after: true, createdAt: true, user: { select: { name: true, email: true } } },
+    });
+    const by = (l: (typeof logs)[number]) => (l.user ? l.user.name || l.user.email.split("@")[0] : "Someone");
+    for (const l of logs) {
+      const notify = field(l.after, "notify");
+      const forMe = field(l.after, "assigneeId") === userId || (Array.isArray(notify) && notify.includes(userId));
+      if (!forMe) continue;
+      const title = String(field(l.after, "title") ?? "");
+      const number = field(l.after, "number");
+      if (l.action === "task.assign") out.push({ id: `task-${l.id}`, level: "medium", title: "A task was assigned to you", detail: `${title} · by ${by(l)}`, href: "/tasks", createdAt: l.createdAt.toISOString() });
+      if (l.action === "ticket.assign") out.push({ id: `ticket-${l.id}`, level: "high", title: `Ticket #${number} is yours`, detail: `${title} · assigned by ${by(l)}`, href: `/tickets?ticket=${l.entityId}`, createdAt: l.createdAt.toISOString() });
+      if (l.action === "ticket.status") out.push({ id: `ticket-${l.id}`, level: "info", title: `Ticket #${number} is now ${statusWord(field(l.after, "to")).toLowerCase()}`, detail: `${title} · by ${by(l)}`, href: `/tickets?ticket=${l.entityId}`, createdAt: l.createdAt.toISOString() });
+      if (l.action === "ticket.comment") out.push({ id: `ticket-${l.id}`, level: "info", title: `New comment on ticket #${number}`, detail: `${title} · from ${by(l)}`, href: `/tickets?ticket=${l.entityId}`, createdAt: l.createdAt.toISOString() });
+      if (out.length >= 8) break;
+    }
+  }
+  if (hasFeature(session, "chat")) {
+    const unread = await unreadTotal(session);
+    if (unread.count && unread.latest) out.push({ id: `chat-${unread.latest.getTime()}`, level: "info", title: `Unread messages in ${plural(unread.count, "chat")}`, detail: "Open Team chat to reply.", href: "/chat", createdAt: unread.latest.toISOString() });
+  }
+  return out;
 }
