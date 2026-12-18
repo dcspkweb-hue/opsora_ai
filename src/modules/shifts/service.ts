@@ -349,6 +349,7 @@ export async function getShiftsBoard(
       select: {
         id: true,
         clockIn: true,
+        source: true,
       },
     })
     : null;
@@ -357,6 +358,7 @@ export async function getShiftsBoard(
     ? {
       id: myAttendanceRecord.id,
       clockIn: getTime(myAttendanceRecord.clockIn, timezone),
+      source: myAttendanceRecord.source,
     }
     : null;
 

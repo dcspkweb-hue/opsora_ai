@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, ChevronLeft, ChevronRight, Fingerprint, MapPin, Repeat, ShieldCheck, Sparkles, Users } from "lucide-react";
 import type { RosterShift, ShiftKind, ShiftsBoard } from "@/modules/shifts/types";
@@ -35,6 +35,30 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
   const [prevDataShifts, setPrevDataShifts] = useState(data.shifts);
   const [week, setWeek] = useState(0);
   const [draft, setDraft] = useState<Partial<RosterShift> | null>(null);
+
+  // When a biometric device clocks the employee in or out, the live refresh
+  // brings the new state; say so once, so nobody presses the button twice.
+  const ownAction = useRef(false);
+  const seenAttendance = useRef(data.myAttendance?.id ?? null);
+  const currentAttendance = data.myAttendance?.id ?? null;
+  const currentSource = data.myAttendance?.source;
+  const currentClockIn = data.myAttendance?.clockIn;
+  useEffect(() => {
+    if (currentAttendance === seenAttendance.current) return;
+    seenAttendance.current = currentAttendance;
+    if (ownAction.current) {
+      ownAction.current = false;
+      return;
+    }
+    if (!canSelfClockIn) return;
+    toast(
+      currentAttendance
+        ? currentSource === "biometric"
+          ? `Clocked in by the biometric device at ${currentClockIn}.`
+          : "You are clocked in."
+        : "You are clocked out.",
+    );
+  }, [currentAttendance, currentSource, currentClockIn, canSelfClockIn, toast]);
 
   if (data.shifts !== prevDataShifts) {
     setPrevDataShifts(data.shifts);
@@ -112,6 +136,7 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
       }
 
       toast(action === "clock-in" ? "You are clocked in." : "You are clocked out.");
+      ownAction.current = true;
       router.refresh();
     } catch (error) {
       toast(
@@ -367,6 +392,9 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
                         <span className="font-semibold text-white tabular-nums">
                           {data.myAttendance.clockIn}
                         </span>
+                        {data.myAttendance.source === "biometric" && (
+                          <span className="text-white/60"> · via biometric device</span>
+                        )}
                       </p>
                     </>
                   ) : (

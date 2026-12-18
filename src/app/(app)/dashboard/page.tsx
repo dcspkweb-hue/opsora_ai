@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDashboard } from "@/modules/insights/service";
 import { CommandCentre } from "@/components/dashboard/CommandCentre";
 import { PageTitle } from "@/components/layout/PageTitle";
+import { LiveAttendance } from "@/components/modules/attendance/LiveAttendance";
 import { getSession, hasRole } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Command Centre" };
@@ -25,6 +26,7 @@ export default async function DashboardPage() {
 
   return (
     <>
+      <LiveAttendance />
       <PageTitle
         title="Command Centre"
         subtitle={`Live view of ${data.company} · every team, every branch`}

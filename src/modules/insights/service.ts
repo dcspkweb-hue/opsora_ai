@@ -197,6 +197,7 @@ export async function getDashboard(
           id: true,
           clockIn: true,
           minutesLate: true,
+          source: true,
           employee: {
             select: {
               firstName: true,
@@ -407,9 +408,9 @@ export async function getDashboard(
     time: timeLabel(record.clockIn, timezone),
     employee: `${record.employee.firstName} ${record.employee.lastName}`.trim(),
     branch: record.employee.location?.name ?? "Not assigned",
-    action: record.minutesLate > 0
-      ? `Clocked in · ${record.minutesLate} minutes late`
-      : "Clocked in",
+    action: `Clocked in${record.source === "biometric" ? " (biometric)" : ""}${
+      record.minutesLate > 0 ? ` · ${record.minutesLate} minutes late` : ""
+    }`,
     status: record.minutesLate > 0 ? "late" as const : "on-time" as const,
   }));
 

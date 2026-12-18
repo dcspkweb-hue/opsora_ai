@@ -8,6 +8,7 @@ import { modules } from "@/config/brand";
 import { getSession, hasFeature, hasRole } from "@/server/auth/session";
 import { FeatureOff } from "@/components/layout/FeatureOff";
 import { db } from "@/server/db";
+import { LiveAttendance } from "@/components/modules/attendance/LiveAttendance";
 
 export const instant = false;
 export const metadata: Metadata = { title: modules.shifts.label };
@@ -119,6 +120,7 @@ export default async function ShiftsPage() {
 
   return (
     <>
+      <LiveAttendance />
       <PageTitle
         eyebrow={modules.shifts.name}
         title={modules.shifts.label}

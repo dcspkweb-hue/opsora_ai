@@ -50,6 +50,8 @@ export type SwapRequest = {
 export type MyAttendance = {
   id: string;
   clockIn: string;
+  /** web | mobile | biometric | kiosk */
+  source: string;
 };
 
 export type ShiftsBoard = {

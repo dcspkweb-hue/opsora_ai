@@ -5,7 +5,8 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Stat } from "@/components/ui/kit";
 import type { AttendanceRecordsData } from "@/modules/attendance/types";
 import { CalendarDays } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ATTENDANCE_CHANGED_EVENT } from "./LiveAttendance";
 import { useRouter } from "next/navigation";
 import { Filter, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
@@ -99,6 +100,16 @@ export function AttendanceView({
     const [source, setSource] = useState("");
 
     const [recordsData, setRecordsData] = useState(data);
+    // null = showing the server's default (this week); otherwise the last query the user ran.
+    const [query, setQuery] = useState<string | null>(null);
+    const [prevData, setPrevData] = useState(data);
+
+    // Background refresh (live attendance) brings new server data: show it
+    // unless the user is looking at their own filtered view.
+    if (data !== prevData) {
+        setPrevData(data);
+        if (query === null) setRecordsData(data);
+    }
     const [loading, setLoading] = useState(false);
 
     const getZonedDayStart = (dateKey: string) => {
@@ -173,6 +184,7 @@ export function AttendanceView({
             }
 
             setRecordsData(result);
+            setQuery(params.toString());
         } catch (error) {
             console.error("Attendance filter error:", error);
         } finally {
@@ -266,6 +278,27 @@ export function AttendanceView({
             setUpdatingExceptionId(null);
         }
     };
+
+    // A punch landed (biometric or web): reload whatever view is open, quietly.
+    const live = useRef({ query, activeTab, loadExceptions });
+    useEffect(() => {
+        live.current = { query, activeTab, loadExceptions };
+    });
+    useEffect(() => {
+        const onChange = async () => {
+            const { query: current, activeTab: tab, loadExceptions: reloadExceptions } = live.current;
+            if (tab === "exceptions") void reloadExceptions();
+            if (current === null) return; // the page refresh brings the default view
+            try {
+                const response = await fetch(`/api/v1/attendance?${current}`, { cache: "no-store" });
+                if (response.ok) setRecordsData(await response.json());
+            } catch {
+                // Next change will try again.
+            }
+        };
+        window.addEventListener(ATTENDANCE_CHANGED_EVENT, onChange);
+        return () => window.removeEventListener(ATTENDANCE_CHANGED_EVENT, onChange);
+    }, []);
 
     const formatTime = (date: Date | string | null) => {
         if (!date) return "—";
@@ -379,6 +412,7 @@ export function AttendanceView({
                                         }
 
                                         setRecordsData(result);
+                                        setQuery("page=1&limit=25");
                                     } catch (error) {
                                         console.error("Attendance reset error:", error);
                                     } finally {

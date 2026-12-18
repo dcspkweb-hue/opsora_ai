@@ -11,6 +11,7 @@ import { getSession, hasFeature, hasRole } from "@/server/auth/session";
 import { FeatureOff } from "@/components/layout/FeatureOff";
 import { db } from "@/server/db";
 import { AttendanceView } from "@/components/modules/attendance/AttendanceView";
+import { LiveAttendance } from "@/components/modules/attendance/LiveAttendance";
 
 export const instant = false;
 export const metadata: Metadata = { title: "Attendance" };
@@ -116,6 +117,7 @@ export default async function AttendancePage() {
 
     return (
         <>
+            <LiveAttendance />
             <PageTitle
                 eyebrow={modules.shifts.name}
                 title="Attendance"
