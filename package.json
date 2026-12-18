@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test tests/app-data.test.ts tests/ora-guard.test.ts tests/work.test.ts tests/security.test.ts",
+    "test": "tsx --test tests/app-data.test.ts tests/ora-guard.test.ts tests/work.test.ts tests/security.test.ts tests/attendance.test.ts",
     "smoke": "node scripts/smoke.mjs",
     "db:up": "docker compose up -d db",
     "db:generate": "prisma generate",

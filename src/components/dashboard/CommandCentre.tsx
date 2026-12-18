@@ -179,11 +179,11 @@ export function CommandCentre({ data }: { data: DashboardData }) {
         <div className="mb-2 flex flex-wrap gap-4 text-xs text-white/80">
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-gold-400" />
-            Attended
+            Present
           </span>
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full border border-dashed border-white/60" />
-            Scheduled
+            Rostered
           </span>
           <span className="text-white/65">
             {data.headline.sub}

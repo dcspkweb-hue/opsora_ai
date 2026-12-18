@@ -20,6 +20,12 @@ export type AttendanceRecord = {
 
 export type AttendanceRecordsData = {
     records: AttendanceRecord[];
+    summary: {
+        total: number;
+        open: number;
+        late: number;
+        employees: number;
+    };
     pagination: {
         page: number;
         limit: number;

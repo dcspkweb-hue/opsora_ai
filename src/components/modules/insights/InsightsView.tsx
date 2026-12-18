@@ -82,7 +82,7 @@ export function InsightsView({ data }: { data: DashboardData }) {
     {
       label: "Clocked in",
       value: String(data.headline.value),
-      hint: "Open attendance records",
+      hint: "Employees at work right now",
     },
     {
       label: "Attendance today",

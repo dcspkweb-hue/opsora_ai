@@ -59,7 +59,7 @@ export async function getAttendanceRecords(
             : {}),
     };
 
-    const [records, total] = await Promise.all([
+    const [records, total, openCount, lateCount, people] = await Promise.all([
         db.attendance.findMany({
             where,
             include: {
@@ -90,6 +90,9 @@ export async function getAttendanceRecords(
             take: filters.limit,
         }),
         db.attendance.count({ where }),
+        db.attendance.count({ where: { ...where, clockOut: null } }),
+        db.attendance.count({ where: { ...where, minutesLate: { gt: 0 } } }),
+        db.attendance.groupBy({ by: ["employeeId"], where }),
     ]);
 
     return {
@@ -106,6 +109,13 @@ export async function getAttendanceRecords(
             shift: record.shift,
             exceptionCount: record._count.exceptions,
         })),
+        // Totals for the whole filter, not just the page on screen.
+        summary: {
+            total,
+            open: openCount,
+            late: lateCount,
+            employees: people.length,
+        },
         pagination: {
             page: filters.page,
             limit: filters.limit,

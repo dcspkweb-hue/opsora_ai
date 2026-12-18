@@ -280,13 +280,17 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
         <Stat
           label="Overtime"
           value={kpis.overtimeHours == null ? "—" : `${kpis.overtimeHours} h`}
-          hint="Not calculated yet"
+          hint="Worked beyond shift length"
           delay={150}
         />
         <Stat
           label="Coverage"
           value={kpis.coverage == null ? "—" : `${kpis.coverage}%`}
-          hint="Not calculated yet"
+          hint={
+            kpis.startedShifts
+              ? `${kpis.attendedShifts ?? 0} of ${kpis.startedShifts} started shifts attended`
+              : "No shifts have started yet"
+          }
           delay={200}
         />
       </div>

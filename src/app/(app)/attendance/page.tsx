@@ -11,6 +11,7 @@ import { getSession, hasFeature, hasRole } from "@/server/auth/session";
 import { FeatureOff } from "@/components/layout/FeatureOff";
 import { db } from "@/server/db";
 import { AttendanceView } from "@/components/modules/attendance/AttendanceView";
+import { getAttendanceDay } from "@/modules/attendance/day";
 import { LiveAttendance } from "@/components/modules/attendance/LiveAttendance";
 
 export const instant = false;
@@ -102,18 +103,34 @@ export default async function AttendancePage() {
                 session.role,
             );
 
-    const data = await getAttendanceRecords(
-        session.companyId,
-        session.userId,
-        session.role,
-        session.employeeId,
-        {
-            from,
-            to,
-            page: 1,
-            limit: 25,
-        },
-    );
+    const [data, dayData] = await Promise.all([
+        getAttendanceRecords(
+            session.companyId,
+            session.userId,
+            session.role,
+            session.employeeId,
+            {
+                from,
+                to,
+                page: 1,
+                limit: 25,
+            },
+        ),
+        getAttendanceDay(
+            session.companyId,
+            session.userId,
+            session.role,
+            session.employeeId,
+            {},
+        ),
+    ]);
+
+    const initialQuery = new URLSearchParams({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        page: "1",
+        limit: "25",
+    }).toString();
 
     return (
         <>
@@ -125,6 +142,9 @@ export default async function AttendancePage() {
             />
             <AttendanceView
                 data={data}
+                initialQuery={initialQuery}
+                day={dayData}
+                canSeeTeam={session.role !== "EMPLOYEE"}
                 timezone={timezone}
                 employees={employees}
             />

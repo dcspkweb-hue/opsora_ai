@@ -171,130 +171,150 @@ export async function getDashboard(
   const todayKey = dateKey(now, timezone);
   const today = dayRange(todayKey, timezone);
 
-  // const tomorrowKey = dateKey(today.end, timezone);
-  // const tomorrow = dayRange(tomorrowKey, timezone);
+  // The last seven local calendar days, today included.
+  const dayKeys: string[] = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const date = new Date(
+      Date.UTC(
+        Number(todayKey.slice(0, 4)),
+        Number(todayKey.slice(5, 7)) - 1,
+        Number(todayKey.slice(8, 10)) - offset,
+      ),
+    );
+    dayKeys.push(
+      [
+        date.getUTCFullYear(),
+        String(date.getUTCMonth() + 1).padStart(2, "0"),
+        String(date.getUTCDate()).padStart(2, "0"),
+      ].join("-"),
+    );
+  }
+  const weekStart = dayRange(dayKeys[0], timezone).start;
 
-  const [currentlyWorking, todayAttendance, todayScheduled, todayMatchedShifts, lateArrivals, openShifts, enrollments] =
-    await Promise.all([
-      db.attendance.count({
-        where: {
-          companyId: session.companyId,
-          clockOut: null,
-          employee: employeeWhere,
-        },
-      }),
+  // Open records older than a day are missed clock-outs, not people at work.
+  const clockedInSince = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-      db.attendance.findMany({
-        where: {
-          companyId: session.companyId,
-          clockIn: {
-            gte: today.start,
-            lt: today.end,
-          },
-          employee: employeeWhere,
-        },
-        select: {
-          id: true,
-          clockIn: true,
-          minutesLate: true,
-          source: true,
-          employee: {
-            select: {
-              firstName: true,
-              lastName: true,
-              location: {
-                select: {
-                  name: true,
-                },
-              },
-            },
-          },
-        },
-        orderBy: {
-          clockIn: "desc",
-        },
-        take: 50,
-      }),
+  const shiftScope = {
+    companyId: session.companyId,
+    status: { not: "CANCELLED" as const },
+    ...(allowedLocationIds !== null
+      ? { locationId: { in: allowedLocationIds } }
+      : {}),
+  };
 
-      db.shift.count({
-        where: {
-          companyId: session.companyId,
-          startsAt: {
-            gte: today.start,
-            lt: today.end,
-          },
-          status: {
-            not: "CANCELLED",
-          },
-          ...(allowedLocationIds !== null
-            ? { locationId: { in: allowedLocationIds } }
-            : {}),
-        },
-      }),
+  const [
+    clockedInNow,
+    todayAttendance,
+    todayClockIns,
+    lateToday,
+    weekAttendance,
+    weekShifts,
+    openShifts,
+    enrollments,
+  ] = await Promise.all([
+    db.attendance.groupBy({
+      by: ["employeeId"],
+      where: {
+        companyId: session.companyId,
+        clockOut: null,
+        clockIn: { gte: clockedInSince },
+        employee: employeeWhere,
+      },
+    }),
 
-      db.shift.count({
-        where: {
-          companyId: session.companyId,
-          startsAt: {
-            gte: today.start,
-            lt: today.end,
+    // The latest clock-ins, for the activity feed only.
+    db.attendance.findMany({
+      where: {
+        companyId: session.companyId,
+        clockIn: { gte: today.start, lt: today.end },
+        employee: employeeWhere,
+      },
+      select: {
+        id: true,
+        clockIn: true,
+        minutesLate: true,
+        source: true,
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            location: { select: { name: true } },
           },
-          status: {
-            not: "CANCELLED",
-          },
-          attendance: {
-            some: {
-              companyId: session.companyId,
-              employee: employeeWhere,
-            },
-          },
-          ...(allowedLocationIds !== null
-            ? { locationId: { in: allowedLocationIds } }
-            : {}),
         },
-      }),
+      },
+      orderBy: { clockIn: "desc" },
+      take: 10,
+    }),
 
-      db.attendance.count({
-        where: {
-          companyId: session.companyId,
-          clockIn: {
-            gte: today.start,
-            lt: today.end,
-          },
-          minutesLate: {
-            gt: 0,
-          },
-          employee: employeeWhere,
-        },
-      }),
+    db.attendance.count({
+      where: {
+        companyId: session.companyId,
+        clockIn: { gte: today.start, lt: today.end },
+        employee: employeeWhere,
+      },
+    }),
 
-      db.shift.count({
-        where: {
-          companyId: session.companyId,
-          startsAt: {
-            gte: now,
-            lt: today.end,
-          },
-          status: {
-            not: "CANCELLED",
-          },
-          employeeId: null,
-          ...(allowedLocationIds !== null
-            ? { locationId: { in: allowedLocationIds } }
-            : {}),
-        },
-      }),
+    db.attendance.groupBy({
+      by: ["employeeId"],
+      where: {
+        companyId: session.companyId,
+        clockIn: { gte: today.start, lt: today.end },
+        minutesLate: { gt: 0 },
+        employee: employeeWhere,
+      },
+    }),
 
-      db.enrollment.findMany({
-        where: {
-          companyId: session.companyId,
-          employee: employeeWhere,
-        },
-        select: {
-          status: true,
-        },
-      }),
-    ]);
+    // Seven days of clock-ins and shifts, bucketed by local day below.
+    db.attendance.findMany({
+      where: {
+        companyId: session.companyId,
+        clockIn: { gte: weekStart, lt: today.end },
+        employee: employeeWhere,
+      },
+      select: { employeeId: true, clockIn: true },
+    }),
+
+    db.shift.findMany({
+      where: {
+        ...shiftScope,
+        startsAt: { gte: weekStart, lt: today.end },
+        employeeId: { not: null },
+      },
+      select: { employeeId: true, startsAt: true },
+    }),
+
+    db.shift.count({
+      where: {
+        ...shiftScope,
+        startsAt: { gte: now, lt: today.end },
+        employeeId: null,
+      },
+    }),
+
+    db.enrollment.findMany({
+      where: {
+        companyId: session.companyId,
+        employee: employeeWhere,
+      },
+      select: { status: true },
+    }),
+  ]);
+
+  const presentByDay = new Map<string, Set<string>>(dayKeys.map((key) => [key, new Set()]));
+  for (const record of weekAttendance) {
+    presentByDay.get(dateKey(record.clockIn, timezone))?.add(record.employeeId);
+  }
+
+  const scheduledByDay = new Map<string, Set<string>>(dayKeys.map((key) => [key, new Set()]));
+  for (const shift of weekShifts) {
+    if (shift.employeeId) scheduledByDay.get(dateKey(shift.startsAt, timezone))?.add(shift.employeeId);
+  }
+
+  const currentlyWorking = clockedInNow.length;
+  const lateArrivals = lateToday.length;
+  const presentToday = presentByDay.get(todayKey)?.size ?? 0;
+  const scheduledToday = scheduledByDay.get(todayKey) ?? new Set<string>();
+  const scheduledPresentToday = [...scheduledToday].filter((id) => presentByDay.get(todayKey)?.has(id)).length;
 
   const completedEnrollments = enrollments.filter(
     (item) => item.status === "COMPLETED",
@@ -305,106 +325,35 @@ export async function getDashboard(
     enrollments.length,
   );
 
-  // const attendanceRate = percentage(
-  //   todayAttendance.length,
-  //   todayScheduled,
-  // );
+  // Everyone counts: attendance never depends on having a shift.
+  const attendanceRate = percentage(presentToday, activeEmployees);
 
-  const attendanceRate = percentage(
-    todayMatchedShifts,
-    todayScheduled,
-  );
+  const trend: TrendPoint[] = dayKeys.map((key) => ({
+    label: new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      weekday: "short",
+    }).format(dayRange(key, timezone).start),
+    scheduled: scheduledByDay.get(key)?.size ?? 0,
+    attended: presentByDay.get(key)?.size ?? 0,
+  }));
 
-  // Last seven local calendar days, including today.
-  const trend: TrendPoint[] = [];
-
-  for (let offset = 6; offset >= 0; offset--) {
-    const date = new Date(
-      Date.UTC(
-        Number(todayKey.slice(0, 4)),
-        Number(todayKey.slice(5, 7)) - 1,
-        Number(todayKey.slice(8, 10)) - offset,
-      ),
-    );
-
-    const key = [
-      date.getUTCFullYear(),
-      String(date.getUTCMonth() + 1).padStart(2, "0"),
-      String(date.getUTCDate()).padStart(2, "0"),
-    ].join("-");
-
-    const range = dayRange(key, timezone);
-
-    const [scheduled, attended] = await Promise.all([
-      db.shift.count({
-        where: {
-          companyId: session.companyId,
-          startsAt: {
-            gte: range.start,
-            lt: range.end,
-          },
-          status: {
-            not: "CANCELLED",
-          },
-          ...(allowedLocationIds !== null
-            ? { locationId: { in: allowedLocationIds } }
-            : {}),
-        },
-      }),
-
-      // db.attendance.count({
-      //   where: {
-      //     companyId: session.companyId,
-      //     clockIn: {
-      //       gte: range.start,
-      //       lt: range.end,
-      //     },
-      //     employee: employeeWhere,
-      //   },
-      // }),
-      db.shift.count({
-        where: {
-          companyId: session.companyId,
-          startsAt: {
-            gte: range.start,
-            lt: range.end,
-          },
-          status: {
-            not: "CANCELLED",
-          },
-          attendance: {
-            some: {
-              companyId: session.companyId,
-              clockIn: {
-                gte: range.start,
-                lt: range.end,
-              },
-              employee: employeeWhere,
-            },
-          },
-          ...(allowedLocationIds !== null
-            ? { locationId: { in: allowedLocationIds } }
-            : {}),
-        },
-      }),
-    ]);
-
-    trend.push({
-      label: new Intl.DateTimeFormat("en-US", {
-        timeZone: timezone,
-        weekday: "short",
-      }).format(range.start),
-      scheduled,
-      attended,
-    });
-  }
+  // Coverage: of the people rostered that day, how many came in. On days
+  // with no roster, how many of the active team came in.
+  const coverage = dayKeys.map((key, index) => {
+    const scheduled = scheduledByDay.get(key) ?? new Set<string>();
+    const present = presentByDay.get(key) ?? new Set<string>();
+    const value = scheduled.size > 0
+      ? percentage([...scheduled].filter((id) => present.has(id)).length, scheduled.size)
+      : percentage(present.size, activeEmployees);
+    return { label: trend[index].label, value };
+  });
 
   const branchShare = locations.map((location) => ({
     name: location.name,
     value: location._count.employees,
   }));
 
-  const activity = todayAttendance.slice(0, 10).map((record) => ({
+  const activity = todayAttendance.map((record) => ({
     time: timeLabel(record.clockIn, timezone),
     employee: `${record.employee.firstName} ${record.employee.lastName}`.trim(),
     branch: record.employee.location?.name ?? "Not assigned",
@@ -420,8 +369,8 @@ export async function getDashboard(
     alerts.push({
       level: "medium",
       title: `${lateArrivals} late arrivals today`,
-      detail: "Attendance records show late clock-ins today.",
-      href: "/shifts",
+      detail: "Employees clocked in after their start time and grace period.",
+      href: "/attendance",
     });
   }
 
@@ -445,7 +394,7 @@ export async function getDashboard(
 
   const brief = [
     `${activeEmployees} active employees across ${locations.length} visible branches.`,
-    `${currentlyWorking} employees have an attendance record awaiting clock-out.`,
+    `${currentlyWorking} employees are clocked in right now; ${presentToday} have clocked in today.`,
     `${openShifts} upcoming shifts are currently unassigned.`,
   ];
 
@@ -453,7 +402,7 @@ export async function getDashboard(
     company: company.name,
 
     headline: {
-      label: "Open attendance records",
+      label: "Clocked in now",
       value: currentlyWorking,
       sub: `of ${activeEmployees} active employees · ${locations.length} branches`,
     },
@@ -463,13 +412,12 @@ export async function getDashboard(
         label: "Attendance today",
         value: attendanceRate,
         suffix: "%",
-        // hint: `${todayAttendance.length} clock-ins · ${todayScheduled} scheduled shifts`,
-        hint: `${todayMatchedShifts} of ${todayScheduled} scheduled shifts attended · ${todayAttendance.length} clock-ins`,
+        hint: `${presentToday} of ${activeEmployees} active employees · ${scheduledPresentToday} of ${scheduledToday.size} rostered in · ${todayClockIns} clock-ins`,
       },
       {
         label: "Late arrivals",
         value: lateArrivals,
-        hint: "Recorded today",
+        hint: "Employees late today",
       },
       {
         label: "Open shifts",
@@ -486,10 +434,7 @@ export async function getDashboard(
 
     trend,
 
-    coverage: trend.map((point) => ({
-      label: point.label,
-      value: percentage(point.attended, point.scheduled),
-    })),
+    coverage,
 
     branchShare,
 

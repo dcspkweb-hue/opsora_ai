@@ -264,6 +264,42 @@ export async function getShiftsBoard(
     };
   });
 
+  // Coverage and overtime come from real clock-ins against this week's shifts.
+  const weekAttendance = await db.attendance.findMany({
+    where: {
+      companyId,
+      clockIn: { gte: from, lt: to },
+      ...(role === "MANAGER"
+        ? { employee: { locationId: { in: allowedLocationIds ?? [] } } }
+        : {}),
+      ...(role === "EMPLOYEE"
+        ? { employeeId: employeeId ?? "__no_employee__" }
+        : {}),
+    },
+    select: { employeeId: true, shiftId: true, clockIn: true, clockOut: true },
+  });
+
+  const kpiNow = new Date();
+  const shiftById = new Map(records.map((record) => [record.id, record]));
+  const attendedShiftIds = new Set(weekAttendance.map((row) => row.shiftId).filter(Boolean));
+  const cameInOn = new Set(weekAttendance.map((row) => `${row.employeeId}:${getDateKey(row.clockIn, timezone)}`));
+  const startedShifts = records.filter((record) => record.employeeId && record.startsAt <= kpiNow);
+  const attendedShifts = startedShifts.filter(
+    (record) =>
+      attendedShiftIds.has(record.id) ||
+      cameInOn.has(`${record.employeeId}:${getDateKey(record.startsAt, timezone)}`),
+  ).length;
+
+  // Overtime: time worked beyond the planned length of the shift it was clocked against.
+  let overtimeMinutes = 0;
+  for (const row of weekAttendance) {
+    const shift = row.shiftId ? shiftById.get(row.shiftId) : undefined;
+    if (!shift || !row.clockOut) continue;
+    const worked = (row.clockOut.getTime() - row.clockIn.getTime()) / 60_000;
+    const planned = (shift.endsAt.getTime() - shift.startsAt.getTime()) / 60_000;
+    overtimeMinutes += Math.max(0, worked - planned);
+  }
+
   const scheduledHours = shifts.reduce((total, shift) => {
     const [sh, sm] = shift.start.split(":").map(Number);
     const [eh, em] = shift.end.split(":").map(Number);
@@ -379,8 +415,10 @@ export async function getShiftsBoard(
     kpis: {
       scheduledHours: Math.round(scheduledHours),
       openShifts: shifts.filter((shift) => !shift.employeeId).length,
-      overtimeHours: null,
-      coverage: null,
+      overtimeHours: Math.round(overtimeMinutes / 6) / 10,
+      coverage: startedShifts.length > 0 ? Math.round((attendedShifts / startedShifts.length) * 100) : null,
+      startedShifts: startedShifts.length,
+      attendedShifts,
     },
   };
 }

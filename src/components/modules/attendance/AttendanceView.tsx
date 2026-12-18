@@ -7,6 +7,9 @@ import type { AttendanceRecordsData } from "@/modules/attendance/types";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ATTENDANCE_CHANGED_EVENT } from "./LiveAttendance";
+import { DailyAttendance } from "./DailyAttendance";
+import type { AttendanceDayData } from "@/modules/attendance/day";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Filter, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
@@ -20,6 +23,10 @@ type AttendanceEmployee = {
 
 type AttendanceViewProps = {
     data: AttendanceRecordsData;
+    /** Query behind `data` (this week), for paging and Reset. */
+    initialQuery: string;
+    day: AttendanceDayData;
+    canSeeTeam: boolean;
     timezone: string;
     employees: AttendanceEmployee[];
 };
@@ -79,13 +86,16 @@ type AttendanceException = {
 
 export function AttendanceView({
     data,
+    initialQuery,
+    day,
+    canSeeTeam,
     timezone,
     employees,
 }: AttendanceViewProps) {
 
     const router = useRouter();
     const toast = useToast();
-    const [activeTab, setActiveTab] = useState<"records" | "exceptions">("records");
+    const [activeTab, setActiveTab] = useState<"daily" | "records" | "exceptions">("daily");
 
     const [exceptions, setExceptions] = useState<AttendanceException[]>([]);
     const [exceptionStatus, setExceptionStatus] = useState("");
@@ -311,20 +321,41 @@ export function AttendanceView({
     };
 
     const totalRecords = recordsData.pagination.total;
-    const currentlyClockedIn = recordsData.records.filter(
-        (record) => !record.clockOut,
-    ).length;
-    const lateRecords = recordsData.records.filter(
-        (record) => record.minutesLate > 0,
-    ).length;
+    const currentlyClockedIn = recordsData.summary.open;
+    const lateRecords = recordsData.summary.late;
+
+    const goToPage = async (page: number) => {
+        const params = new URLSearchParams(query ?? initialQuery);
+        params.set("page", String(page));
+        setLoading(true);
+        try {
+            const response = await fetch(`/api/v1/attendance?${params}`, { cache: "no-store" });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Could not load attendance.");
+            setRecordsData(result);
+            setQuery(params.toString());
+        } catch (error) {
+            toast(error instanceof Error ? error.message : "Could not load attendance.");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <div className="space-y-6">
             <Tabs
-                tabs={[
-                    { id: "records", label: "Attendance records" },
-                    { id: "exceptions", label: "Exceptions" },
-                ]}
+                tabs={
+                    canSeeTeam
+                        ? [
+                            { id: "daily", label: "Daily" },
+                            { id: "records", label: "Date range" },
+                            { id: "exceptions", label: "Exceptions" },
+                        ]
+                        : [
+                            { id: "daily", label: "Daily" },
+                            { id: "records", label: "Date range" },
+                        ]
+                }
                 value={activeTab}
                 onChange={(tab) => {
                     setActiveTab(tab);
@@ -334,6 +365,10 @@ export function AttendanceView({
                     }
                 }}
             />
+
+            {activeTab === "daily" && (
+                <DailyAttendance initial={day} employees={employees} canSeeTeam={canSeeTeam} />
+            )}
 
             {activeTab === "records" && (
                 <>
@@ -403,7 +438,8 @@ export function AttendanceView({
 
                                     try {
                                         const response = await fetch(
-                                            "/api/v1/attendance?page=1&limit=25",
+                                            `/api/v1/attendance?${initialQuery}`,
+                                            { cache: "no-store" },
                                         );
                                         const result = await response.json();
 
@@ -412,7 +448,7 @@ export function AttendanceView({
                                         }
 
                                         setRecordsData(result);
-                                        setQuery("page=1&limit=25");
+                                        setQuery(null);
                                     } catch (error) {
                                         console.error("Attendance reset error:", error);
                                     } finally {
@@ -436,25 +472,28 @@ export function AttendanceView({
                         </div>
                     </GlassCard>
 
-                </>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat
                     label="Attendance records"
                     value={totalRecords}
-                    hint="Matching the current date range"
+                    hint="In the selected range"
                 />
                 <Stat
-                    label="Currently clocked in"
-                    value={currentlyClockedIn}
-                    hint="On this page"
+                    label="Employees"
+                    value={recordsData.summary.employees}
+                    hint="With at least one clock-in"
                     tone="good"
+                />
+                <Stat
+                    label="Not clocked out"
+                    value={currentlyClockedIn}
+                    hint="Open records in the range"
+                    tone="gold"
                 />
                 <Stat
                     label="Late arrivals"
                     value={lateRecords}
-                    hint="On this page"
+                    hint="Clock-ins after start and grace"
                     tone={lateRecords > 0 ? "bad" : "neutral"}
                 />
             </div>
@@ -535,11 +574,29 @@ export function AttendanceView({
                     <span>
                         Showing {recordsData.records.length} of {recordsData.pagination.total} records
                     </span>
-                    <span>
+                    <span className="flex items-center gap-2">
+                        <button
+                            aria-label="Previous page"
+                            disabled={loading || recordsData.pagination.page <= 1}
+                            onClick={() => void goToPage(recordsData.pagination.page - 1)}
+                            className="grid size-7 place-items-center rounded-full bg-white/10 transition hover:bg-white/15 disabled:opacity-40"
+                        >
+                            <ChevronLeft size={14} />
+                        </button>
                         Page {recordsData.pagination.page} of {Math.max(1, recordsData.pagination.totalPages)}
+                        <button
+                            aria-label="Next page"
+                            disabled={loading || recordsData.pagination.page >= recordsData.pagination.totalPages}
+                            onClick={() => void goToPage(recordsData.pagination.page + 1)}
+                            className="grid size-7 place-items-center rounded-full bg-white/10 transition hover:bg-white/15 disabled:opacity-40"
+                        >
+                            <ChevronRight size={14} />
+                        </button>
                     </span>
                 </div>
             </GlassCard>
+                </>
+            )}
 
             {activeTab === "exceptions" && (
                 <div className="space-y-6">

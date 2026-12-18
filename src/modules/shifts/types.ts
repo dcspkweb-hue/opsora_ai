@@ -70,6 +70,9 @@ export type ShiftsBoard = {
     openShifts: number;
     overtimeHours: number | null;
     coverage: number | null;
+    /** Assigned shifts that have started this week, and how many were attended. */
+    startedShifts?: number;
+    attendedShifts?: number;
   };
 };
 
