@@ -72,3 +72,24 @@ export async function namesFor(companyId: string, userIds: (string | null | unde
     }),
   );
 }
+
+export type PendingPerson = { employeeId: string; name: string; jobTitle: string | null };
+
+/**
+ * Employees in the People directory who can't sign in yet (never invited, or their
+ * account isn't an active member). Shown greyed out so everyone in the company is
+ * visible, but they can't be messaged or assigned until they have a login.
+ */
+export async function peopleWithoutLogin(companyId: string, activeUserIds: string[]): Promise<PendingPerson[]> {
+  const rows = await db.employee.findMany({
+    where: {
+      companyId,
+      status: { not: "EXITED" },
+      OR: [{ userId: null }, { userId: { notIn: activeUserIds.length ? activeUserIds : ["-"] } }],
+    },
+    select: { id: true, firstName: true, lastName: true, jobTitle: true },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+    take: 500,
+  });
+  return rows.map((e) => ({ employeeId: e.id, name: `${e.firstName} ${e.lastName}`.trim(), jobTitle: e.jobTitle }));
+}

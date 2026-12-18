@@ -7,6 +7,7 @@ import { Badge, Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 type Person = { userId: string; name: string; role: string; jobTitle: string | null; avatarUrl: string | null };
+type Pending = { employeeId: string; name: string; jobTitle: string | null };
 type Room = { id: string; kind: "DIRECT" | "GROUP"; title: string; otherUserId: string | null; memberCount: number; lastMessage: { body: string; mine: boolean; at: string } | null; lastMessageAt: string; unread: number };
 type Message = { id: string; body: string; mine: boolean; sender: string; avatarUrl: string | null; at: string };
 type Thread = { room: { id: string; kind: "DIRECT" | "GROUP"; title: string; canManage: boolean; members: Person[] }; messages: Message[] };
@@ -26,7 +27,7 @@ async function api<T = unknown>(url: string, method = "GET", body?: unknown): Pr
   return data as T;
 }
 
-export function ChatView({ rooms: initialRooms, people, isOwner }: { rooms: Room[]; people: Person[]; isOwner: boolean }) {
+export function ChatView({ rooms: initialRooms, people, isOwner, pending, company }: { rooms: Room[]; people: Person[]; isOwner: boolean; pending: Pending[]; company: string }) {
   const [tab, setTab] = useState<"chats" | "logs">("chats");
   return (
     <div className="space-y-4">
@@ -40,14 +41,16 @@ export function ChatView({ rooms: initialRooms, people, isOwner }: { rooms: Room
           onChange={setTab}
         />
       )}
-      {tab === "chats" ? <Chats initialRooms={initialRooms} people={people} /> : <OwnerLogs />}
+      {tab === "chats" ? <Chats initialRooms={initialRooms} people={people} pending={pending} company={company} /> : <OwnerLogs />}
     </div>
   );
 }
 
 /* ---------------- the user's own chats ---------------- */
 
-function Chats({ initialRooms, people }: { initialRooms: Room[]; people: Person[] }) {
+function Chats({ initialRooms, people, pending, company }: { initialRooms: Room[]; people: Person[]; pending: Pending[]; company: string }) {
+  const [q, setQ] = useState("");
+  const match = (text: string) => text.toLowerCase().includes(q.trim().toLowerCase());
   const [rooms, setRooms] = useState(initialRooms);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -88,9 +91,12 @@ function Chats({ initialRooms, people }: { initialRooms: Room[]; people: Person[
             <MessageSquarePlus size={14} /> New
           </Button>
         </div>
+        <div className="border-b border-white/10 p-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter people and chats" className="py-2" />
+        </div>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-          {rooms.length === 0 && <li className="p-4 text-center text-sm text-white/60">No conversations yet. Start one with a teammate.</li>}
-          {rooms.map((r) => {
+          {rooms.length === 0 && !q && <li className="px-3 py-2 text-xs text-white/60">No conversations yet. Pick anyone below to start.</li>}
+          {rooms.filter((r) => match(r.title)).map((r) => {
             const other = people.find((p) => p.userId === r.otherUserId);
             return (
               <li key={r.id}>
@@ -116,6 +122,28 @@ function Chats({ initialRooms, people }: { initialRooms: Room[]; people: Person[
               </li>
             );
           })}
+          <li className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-white/55">Everyone at {company} · {people.length}</li>
+          {people.filter((p) => match(`${p.name} ${p.jobTitle ?? ""}`)).map((p) => (
+            <li key={p.userId}>
+              <button onClick={() => void openDirect(p.userId)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition hover:bg-white/5">
+                <Avatar name={p.name} size={34} src={p.avatarUrl} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{p.name}</span>
+                  <span className="block truncate text-xs text-white/55">{p.jobTitle ?? p.role.charAt(0) + p.role.slice(1).toLowerCase()}</span>
+                </span>
+                <MessageSquarePlus size={15} className="shrink-0 text-gold-700" />
+              </button>
+            </li>
+          ))}
+          {pending.filter((p) => match(`${p.name} ${p.jobTitle ?? ""}`)).map((p) => (
+            <li key={p.employeeId} className="flex items-center gap-3 rounded-2xl px-3 py-2 opacity-60" title="This person has no Opsora login yet. Invite them from Settings → Invitations.">
+              <Avatar name={p.name} size={34} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{p.name}</span>
+                <span className="block truncate text-xs text-white/55">{p.jobTitle ? `${p.jobTitle} · ` : ""}Not invited yet</span>
+              </span>
+            </li>
+          ))}
         </ul>
         <p className="flex items-center gap-1.5 border-t border-white/10 px-4 py-2.5 text-[11px] text-white/55">
           <ShieldCheck size={12} /> Private to the people in each chat. Ora can&apos;t read chats.

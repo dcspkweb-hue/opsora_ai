@@ -11,6 +11,7 @@ import { useFeatureFlags } from "@/components/layout/FeatureFlags";
 type Status = "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED";
 type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 type Person = { userId: string; name: string; role: string; jobTitle: string | null; avatarUrl: string | null };
+type Pending = { employeeId: string; name: string; jobTitle: string | null };
 type Ticket = {
   id: string;
   number: number;
@@ -57,7 +58,7 @@ async function api<T = unknown>(url: string, method = "GET", body?: unknown): Pr
 
 type Filter = "mine" | "raised" | "open" | "all";
 
-export function TicketsView({ tickets: initial, people, cards, me, isManager, initialTicketId }: { tickets: Ticket[]; people: Person[]; cards: { id: string; label: string }[]; me: string; isManager: boolean; initialTicketId: string | null }) {
+export function TicketsView({ tickets: initial, people, pending, cards, me, isManager, initialTicketId }: { tickets: Ticket[]; people: Person[]; pending: Pending[]; cards: { id: string; label: string }[]; me: string; isManager: boolean; initialTicketId: string | null }) {
   const [tickets, setTickets] = useState(initial);
   const [filter, setFilter] = useState<Filter>("mine");
   const [q, setQ] = useState("");
@@ -191,6 +192,7 @@ export function TicketsView({ tickets: initial, people, cards, me, isManager, in
       <NewTicket
         open={creating}
         people={people}
+        pending={pending}
         cards={cards}
         onClose={() => setCreating(false)}
         onCreated={async (id) => {
@@ -199,12 +201,12 @@ export function TicketsView({ tickets: initial, people, cards, me, isManager, in
           setOpen(id);
         }}
       />
-      {openId && <TicketDetail key={openId} id={openId} people={people} cards={cards} onClose={() => setOpen(null)} onChanged={reload} />}
+      {openId && <TicketDetail key={openId} id={openId} people={people} pending={pending} cards={cards} onClose={() => setOpen(null)} onChanged={reload} />}
     </div>
   );
 }
 
-function NewTicket({ open, people, cards, onClose, onCreated }: { open: boolean; people: Person[]; cards: { id: string; label: string }[]; onClose: () => void; onCreated: (id: string) => void }) {
+function NewTicket({ open, people, pending, cards, onClose, onCreated }: { open: boolean; people: Person[]; pending: Pending[]; cards: { id: string; label: string }[]; onClose: () => void; onCreated: (id: string) => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("General");
@@ -273,12 +275,7 @@ function NewTicket({ open, people, cards, onClose, onCreated }: { open: boolean;
         <Field label="Who should handle it" hint="They get a notification.">
           <Select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
             <option value="">Leave for a manager to assign</option>
-            {people.map((p) => (
-              <option key={p.userId} value={p.userId}>
-                {p.name}
-                {p.jobTitle ? ` · ${p.jobTitle}` : ""}
-              </option>
-            ))}
+            <PeopleOptions people={people} pending={pending} />
           </Select>
         </Field>
         <Field label="Due date">
@@ -311,7 +308,7 @@ function NewTicket({ open, people, cards, onClose, onCreated }: { open: boolean;
   );
 }
 
-function TicketDetail({ id, people, cards, onClose, onChanged }: { id: string; people: Person[]; cards: { id: string; label: string }[]; onClose: () => void; onChanged: () => void }) {
+function TicketDetail({ id, people, pending, cards, onClose, onChanged }: { id: string; people: Person[]; pending: Pending[]; cards: { id: string; label: string }[]; onClose: () => void; onChanged: () => void }) {
   const [t, setT] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [comment, setComment] = useState("");
@@ -408,11 +405,7 @@ function TicketDetail({ id, people, cards, onClose, onChanged }: { id: string; p
             <Field label="Owner">
               <Select value={t.assigneeId ?? ""} disabled={!t.can.assign || busy} onChange={(e) => patch({ assigneeId: e.target.value || null }, e.target.value ? "Owner assigned and notified" : "Owner removed")}>
                 <option value="">Unassigned</option>
-                {people.map((p) => (
-                  <option key={p.userId} value={p.userId}>
-                    {p.name}
-                  </option>
-                ))}
+                <PeopleOptions people={people} pending={pending} />
               </Select>
             </Field>
             {t.can.edit && cards.length > 0 && (
@@ -455,5 +448,31 @@ function TicketDetail({ id, people, cards, onClose, onChanged }: { id: string; p
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Everyone in the company: people with a login can be picked, the rest are shown but disabled. */
+function PeopleOptions({ people, pending }: { people: Person[]; pending: Pending[] }) {
+  return (
+    <>
+      <optgroup label={`Everyone with a login (${people.length})`}>
+        {people.map((p) => (
+          <option key={p.userId} value={p.userId}>
+            {p.name}
+            {p.jobTitle ? ` · ${p.jobTitle}` : ""}
+          </option>
+        ))}
+      </optgroup>
+      {pending.length > 0 && (
+        <optgroup label="Not invited yet (can't be assigned)">
+          {pending.map((p) => (
+            <option key={p.employeeId} value="" disabled>
+              {p.name}
+              {p.jobTitle ? ` · ${p.jobTitle}` : ""}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </>
   );
 }

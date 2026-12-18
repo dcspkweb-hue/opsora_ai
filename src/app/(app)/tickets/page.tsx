@@ -5,7 +5,7 @@ import { FeatureOff } from "@/components/layout/FeatureOff";
 import { TicketsView } from "@/components/modules/tickets/TicketsView";
 import { getSession, hasFeature, hasRole } from "@/server/auth/session";
 import { listTickets } from "@/modules/tickets/service";
-import { companyPeople } from "@/modules/work/people";
+import { companyPeople, peopleWithoutLogin } from "@/modules/work/people";
 import { db } from "@/server/db";
 import { visibleBoards } from "@/modules/tasks/service";
 
@@ -27,12 +27,15 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       : Promise.resolve([]),
   ]);
 
+  const pending = await peopleWithoutLogin(session.companyId, people.map((p) => p.userId));
+
   return (
     <>
       <PageTitle eyebrow="Opsora Teamwork" title="Tickets" subtitle="Raise a request, name who should handle it, and follow it to done. Ora tracks the progress." />
       <TicketsView
         tickets={tickets}
         people={people}
+        pending={pending}
         cards={cards.map((c) => ({ id: c.id, label: `${c.title} · ${c.board.name}` }))}
         me={session.userId}
         isManager={hasRole(session, "MANAGER")}
