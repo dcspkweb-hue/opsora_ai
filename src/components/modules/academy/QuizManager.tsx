@@ -11,6 +11,7 @@ import {
     FileQuestion,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { useConfirm } from "@/components/ui/kit";
 
 type QuizQuestion = {
     id: string;
@@ -37,6 +38,7 @@ export function QuizManager({
     initialQuestions,
     courseStatus,
 }: Props) {
+    const askConfirm = useConfirm();
     const [questions, setQuestions] = useState(initialQuestions);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState(emptyForm);
@@ -197,7 +199,7 @@ export function QuizManager({
     }
 
     async function deleteQuestion(questionId: string) {
-        if (!window.confirm("Are you sure you want to delete this question?")) {
+        if (!(await askConfirm({ title: "Delete question?", message: "Are you sure you want to delete this question?", confirmLabel: "Delete" }))) {
             return;
         }
 

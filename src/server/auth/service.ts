@@ -1,5 +1,6 @@
 
 import "server-only";
+import { resolveFeatureFlags } from "@/config/features";
 
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -344,6 +345,8 @@ export async function login(
     employeeId: employee?.id ?? null,
     name: user.name || employeeName || user.email,
     company: membership.company.name,
+    avatarUrl: user.avatarUrl ?? null,
+    features: resolveFeatureFlags(membership.company.featureFlags),
   };
 
   const expiresAt = new Date(

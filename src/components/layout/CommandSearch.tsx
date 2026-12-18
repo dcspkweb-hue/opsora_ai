@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import ReactModal from "react-modal";
+import { featureForPath } from "@/config/features";
 import { navigation } from "@/config/navigation";
 import { modules } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import { NavIcon } from "./icons";
+import { useFeatureFlags } from "./FeatureFlags";
 
 const items = navigation.flatMap((g) => g.items).map((i) => ({ ...i, sub: i.module ? `${modules[i.module].name} · ${modules[i.module].label}` : "Workspace" }));
 
@@ -17,6 +20,7 @@ export function CommandSearch() {
   const [sel, setSel] = useState(0);
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
+  const { isOn } = useFeatureFlags();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,21 +30,20 @@ export function CommandSearch() {
         setSel(0);
         setOpen((v) => !v);
       }
-      if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => {
-    if (open) setTimeout(() => input.current?.focus(), 10);
-  }, [open]);
   const show = () => {
     setQ("");
     setSel(0);
     setOpen(true);
   };
 
-  const results = useMemo(() => items.filter((i) => `${i.label} ${i.sub}`.toLowerCase().includes(q.toLowerCase())), [q]);
+  const results = useMemo(
+    () => items.filter((i) => isOn(featureForPath(i.href)) && `${i.label} ${i.sub}`.toLowerCase().includes(q.toLowerCase())),
+    [q, isOn],
+  );
   const go = (href: string) => {
     setOpen(false);
     router.push(href);
@@ -53,9 +56,17 @@ export function CommandSearch() {
         <span className="flex-1 truncate text-left">Search here…</span>
         <kbd className="glass-inset hidden rounded-lg sm:block px-2 py-0.5 font-sans text-[11px] text-white/80">⌘K</kbd>
       </button>
-      {open && (
-        <div className="fixed inset-0 z-[60] grid place-items-start bg-navy-950/50 px-4 pt-[14vh] backdrop-blur-sm" onClick={() => setOpen(false)}>
-          <div className="glass mx-auto w-full max-w-lg overflow-hidden rounded-3xl animate-reveal" onClick={(e) => e.stopPropagation()}>
+      <ReactModal
+        isOpen={open}
+        onRequestClose={() => setOpen(false)}
+        onAfterOpen={() => input.current?.focus()}
+        contentLabel="Search"
+        ariaHideApp={false}
+        closeTimeoutMS={150}
+        bodyOpenClassName="opsora-modal-open"
+        overlayClassName="opsora-modal-overlay !place-items-start pt-[14vh]"
+        className="opsora-modal glass mx-auto w-full max-w-lg overflow-hidden rounded-3xl outline-none"
+      >
             <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
               <Search size={18} className="text-gold-700" />
               <input
@@ -90,9 +101,7 @@ export function CommandSearch() {
               ))}
               {results.length === 0 && <li className="p-6 text-center text-sm text-white/60">No results</li>}
             </ul>
-          </div>
-        </div>
-      )}
+      </ReactModal>
     </>
   );
 }

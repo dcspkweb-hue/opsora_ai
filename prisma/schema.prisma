@@ -86,14 +86,16 @@ enum BiometricPunchStatus {
 // ---------- Platform ----------
 
 model Company {
-  id        String   @id @default(cuid())
-  name      String
-  industry  String?
-  country   String   @default("Pakistan")
-  timezone  String   @default("Asia/Karachi")
-  currency  String   @default("PKR")
-  plan      String   @default("TRIAL")
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String
+  industry     String?
+  country      String   @default("Pakistan")
+  timezone     String   @default("Asia/Karachi")
+  currency     String   @default("PKR")
+  plan         String   @default("TRIAL")
+  // Modules an owner/admin has switched off, e.g. {"academy": false}. A missing key means on.
+  featureFlags Json     @default("{}")
+  createdAt    DateTime @default(now())
 
   locations         Location[]
   departments       Department[]
@@ -171,6 +173,8 @@ model User {
   verificationTokenExpiresAt DateTime?
   passwordResetTokenHash     String?   @unique
   passwordResetExpiresAt     DateTime?
+  avatarUrl                  String?
+  avatarPublicId             String?
 
   employees               Employee[]
   scopes                  ManagerScope[]

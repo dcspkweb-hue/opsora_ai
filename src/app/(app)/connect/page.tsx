@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { ConnectView } from "@/components/modules/connect/ConnectView";
 import { listPosts } from "@/modules/connect/service";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { db } from "@/server/db";
 import { modules } from "@/config/brand";
 
@@ -15,6 +16,10 @@ export default async function ConnectPage() {
   const session = await getSession();
 
   if (!session) redirect("/login");
+
+  if (!hasFeature(session, "connect")) {
+    return <FeatureOff feature="connect" canManage={hasRole(session, "ADMIN")} />;
+  }
 
   const [posts, locations] = await Promise.all([
     listPosts(session),

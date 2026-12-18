@@ -28,6 +28,7 @@ import {
   Tabs,
   Textarea,
   useToast,
+  useConfirm,
 } from "@/components/ui/kit";
 import { OverviewLine } from "@/components/charts/charts";
 import { cn } from "@/lib/utils";
@@ -110,6 +111,7 @@ export function PulseView({
   role: PulseRole;
 }) {
   const toast = useToast();
+  const askConfirm = useConfirm();
   const router = useRouter();
 
   const [tab, setTab] = useState<TabId>("feedback");
@@ -132,7 +134,7 @@ export function PulseView({
   const [form, setForm] = useState(defaultForm);
 
   const closeCycle = async (cycleId: string) => {
-    if (!window.confirm("Close this review cycle? New reviews will no longer be accepted.")) {
+    if (!(await askConfirm({ title: "Close review cycle?", message: "New reviews will no longer be accepted.", confirmLabel: "Close cycle" }))) {
       return;
     }
 
@@ -162,7 +164,7 @@ export function PulseView({
   };
 
   const archiveCycle = async (cycleId: string) => {
-    if (!window.confirm("Archive this closed review cycle?")) {
+    if (!(await askConfirm({ title: "Archive review cycle?", message: "Archive this closed review cycle?", confirmLabel: "Archive" }))) {
       return;
     }
 

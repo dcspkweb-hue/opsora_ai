@@ -5,7 +5,7 @@ import { CheckCircle2, FileWarning, FileX2, Search, Sparkles, UserPlus } from "l
 import type { LeaveRequest, Person } from "@/modules/people/types";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
-import { Avatar, Empty, Field, Input, Modal, Progress, Select, Stars, Tabs, Textarea, useToast } from "@/components/ui/kit";
+import { Avatar, Empty, Field, Input, Modal, Progress, Select, Stars, Tabs, Textarea, useToast, useConfirm } from "@/components/ui/kit";
 import { cn, formatPKR } from "@/lib/utils";
 
 const tabs = [
@@ -1121,6 +1121,7 @@ function JobDescriptionPanel({
     performanceExpectations: "",
   };
 
+  const askConfirm = useConfirm();
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1205,7 +1206,7 @@ function JobDescriptionPanel({
         ? "Are you sure you want to archive this job description?"
         : "Publish this job description so the employee can view it?";
 
-    if (!window.confirm(confirmation)) return;
+    if (!(await askConfirm({ title: action === "ARCHIVE" ? "Archive job description?" : "Publish job description?", message: confirmation, confirmLabel: action === "ARCHIVE" ? "Archive" : "Publish", danger: action === "ARCHIVE" }))) return;
 
     setSaving(true);
     setFormError("");

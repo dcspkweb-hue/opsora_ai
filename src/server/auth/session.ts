@@ -4,6 +4,7 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import type { Role } from "@/generated/prisma/enums";
+import { resolveFeatureFlags, type FeatureFlags, type FeatureKey } from "@/config/features";
 import { db } from "@/server/db";
 
 export const SESSION_COOKIE = "opsora_session";
@@ -18,6 +19,9 @@ export type Session = {
   employeeId: string | null;
   name: string;
   company: string;
+  avatarUrl: string | null;
+  /** Modules the company has on or off (Settings → Features). */
+  features: FeatureFlags;
 };
 
 function secret() {
@@ -116,6 +120,8 @@ export async function verifySession(
       employeeId,
       name: user.name || employeeName || user.email,
       company: membership.company.name,
+      avatarUrl: user.avatarUrl ?? null,
+      features: resolveFeatureFlags(membership.company.featureFlags),
     };
   } catch {
     return null;
@@ -200,6 +206,10 @@ const roleRank: Record<Role, number> = {
   ADMIN: 2,
   OWNER: 3,
 };
+
+export function hasFeature(session: Session, key: FeatureKey) {
+  return session.features[key] !== false;
+}
 
 export function hasRole(session: Session, minimumRole: Role) {
   return roleRank[session.role] >= roleRank[minimumRole];

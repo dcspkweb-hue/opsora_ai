@@ -3,6 +3,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useConfirm } from "@/components/ui/kit";
 import {
     Archive,
     CheckCircle2,
@@ -32,13 +33,14 @@ export function PublishCourseButton({
     questionCount,
 }: Props) {
     const router = useRouter();
+    const askConfirm = useConfirm();
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [isPending, startTransition] = useTransition();
 
     const canPublish = lessonCount > 0 && questionCount > 0;
 
-    function changeStatus(nextStatus: CourseStatus) {
+    async function changeStatus(nextStatus: CourseStatus) {
         if (nextStatus === "PUBLISHED" && !canPublish) return;
 
         const confirmations: Record<CourseStatus, string> = {
@@ -50,7 +52,7 @@ export function PublishCourseButton({
                 "Archive this course? It will become unavailable to learners. All existing progress, quiz scores and enrollments will be preserved.",
         };
 
-        if (!window.confirm(confirmations[nextStatus])) return;
+        if (!(await askConfirm({ title: nextStatus === "PUBLISHED" ? "Publish course?" : nextStatus === "DRAFT" ? "Unpublish course?" : "Archive course?", message: confirmations[nextStatus], confirmLabel: nextStatus === "PUBLISHED" ? "Publish" : nextStatus === "DRAFT" ? "Unpublish" : "Archive", danger: nextStatus !== "PUBLISHED" }))) return;
 
         setError("");
         setSuccess("");

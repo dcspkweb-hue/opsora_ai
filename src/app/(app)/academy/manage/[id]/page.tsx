@@ -11,7 +11,8 @@ import {
 import { Badge } from "@/components/ui/primitives";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { getManageCourse } from "@/modules/academy/service";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { LessonManager } from "@/components/modules/academy/LessonManager";
 import { QuizManager } from "@/components/modules/academy/QuizManager";
 import { CourseMaterialManager } from "@/components/modules/academy/CourseMaterialManager";
@@ -33,6 +34,10 @@ export default async function AcademyCourseManagePage({
 
     if (!session) {
         redirect("/login");
+    }
+
+    if (!hasFeature(session, "academy")) {
+      return <FeatureOff feature="academy" canManage={hasRole(session, "ADMIN")} />;
     }
 
     if (session.role !== "OWNER" && session.role !== "ADMIN") {

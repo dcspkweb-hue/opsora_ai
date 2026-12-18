@@ -15,7 +15,8 @@ import {
   listReviewRecipients,
   listReviews,
 } from "@/modules/pulse/service";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { modules } from "@/config/brand";
 import { listReviewCycles } from "@/modules/pulse/cycles";
 
@@ -31,6 +32,10 @@ export default async function PulsePage({
 
 
   if (!session) redirect("/login");
+
+  if (!hasFeature(session, "pulse")) {
+    return <FeatureOff feature="pulse" canManage={hasRole(session, "ADMIN")} />;
+  }
 
   const { cycleId } = await searchParams;
   const selectedCycleId = cycleId?.trim() || undefined;

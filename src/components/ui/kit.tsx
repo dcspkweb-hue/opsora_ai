@@ -1,7 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { X } from "lucide-react";
+import { createContext, useCallback, useContext, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { AlertTriangle, X } from "lucide-react";
+import ReactModal from "react-modal";
+import { ToastContainer, toast as toastify } from "react-toastify";
 import { cn } from "@/lib/utils";
 
 /* ---------- Tabs (pill style, like the reference) ---------- */
@@ -26,7 +28,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { t
 
 /* ---------- Avatar with initials ---------- */
 const avatarTones = ["from-gold-300 to-gold-500 text-navy-900", "from-navy-400 to-navy-600 text-silk", "from-emerald-300 to-emerald-500 text-navy-900", "from-rose-300 to-rose-500 text-navy-900"];
-export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 32, src }: { name: string; size?: number; src?: string | null }) {
+  if (src) {
+    // Cloudinary already serves a 256px square; next/image would need remote-host config.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} aria-hidden />;
+  }
   const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("");
   const tone = avatarTones[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % avatarTones.length];
   return (
@@ -96,51 +103,126 @@ export const Select = ({ className, children, ...p }: SelectHTMLAttributes<HTMLS
   </select>
 );
 
-/* ---------- Modal (glass dialog) ---------- */
+/* ---------- Modal (react-modal: focus trap, Esc, scroll lock) ---------- */
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-navy-950/60 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-modal aria-label={title} className={cn("glass max-h-[90dvh] w-full overflow-y-auto rounded-[var(--radius-glass)] !bg-silk/95 p-6 animate-reveal", wide ? "max-w-2xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
-            <X size={18} />
-          </button>
-        </div>
-        {children}
+    <ReactModal
+      isOpen={open}
+      onRequestClose={onClose}
+      contentLabel={title}
+      // aria-modal on the dialog already tells assistive tech the page behind is inert.
+      ariaHideApp={false}
+      closeTimeoutMS={180}
+      bodyOpenClassName="opsora-modal-open"
+      overlayClassName="opsora-modal-overlay"
+      className={cn("opsora-modal glass max-h-[90dvh] w-full overflow-y-auto rounded-[var(--radius-glass)] !bg-silk/95 p-6 outline-none", wide ? "max-w-2xl" : "max-w-lg")}
+    >
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
+          <X size={18} />
+        </button>
       </div>
-    </div>
+      {children}
+    </ReactModal>
   );
 }
 
-/* ---------- Toasts ---------- */
-type Toast = { id: number; text: string };
-const ToastCtx = createContext<(text: string) => void>(() => {});
+/* ---------- Confirm dialog (replaces window.confirm) ---------- */
+export type ConfirmOptions = { title?: string; message: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean };
+type ConfirmState = ConfirmOptions & { resolve: (ok: boolean) => void };
+const ConfirmCtx = createContext<(options: ConfirmOptions | string) => Promise<boolean>>(async () => false);
+
+function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<ConfirmState | null>(null);
+  const ask = useCallback(
+    (options: ConfirmOptions | string) =>
+      new Promise<boolean>((resolve) => {
+        const opts = typeof options === "string" ? { message: options } : options;
+        setState({ danger: true, ...opts, resolve });
+      }),
+    [],
+  );
+  const settle = (ok: boolean) => {
+    state?.resolve(ok);
+    setState(null);
+  };
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      <ReactModal
+        isOpen={state !== null}
+        onRequestClose={() => settle(false)}
+        contentLabel={state?.title ?? "Please confirm"}
+        ariaHideApp={false}
+        closeTimeoutMS={180}
+        bodyOpenClassName="opsora-modal-open"
+        overlayClassName="opsora-modal-overlay"
+        className="opsora-modal glass w-full max-w-md rounded-[var(--radius-glass)] !bg-silk/95 p-6 outline-none"
+      >
+        {state && (
+          <>
+            <div className="flex items-start gap-3">
+              <span className={cn("grid size-10 shrink-0 place-items-center rounded-2xl", state.danger ? "bg-red-400/15 text-red-300" : "bg-gold-400/20 text-gold-700")}>
+                <AlertTriangle size={18} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold">{state.title ?? "Please confirm"}</h2>
+                <div className="mt-1 text-sm text-white/75">{state.message}</div>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => settle(false)} className="rounded-full border border-navy-700/20 bg-silk px-5 py-2 text-sm font-semibold text-white/85 transition hover:border-navy-700/40">
+                {state.cancelLabel ?? "Cancel"}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => settle(true)}
+                className={cn("rounded-full px-5 py-2 text-sm font-bold transition", state.danger ? "bg-red-400 text-silk hover:bg-red-300" : "bg-navy-700 text-silk hover:bg-navy-600")}
+              >
+                {state.confirmLabel ?? "Confirm"}
+              </button>
+            </div>
+          </>
+        )}
+      </ReactModal>
+    </ConfirmCtx.Provider>
+  );
+}
+/** `if (!(await confirm("Delete this?"))) return;` — a branded dialog instead of the browser popup. */
+export const useConfirm = () => useContext(ConfirmCtx);
+
+/* ---------- Toasts (react-toastify) ---------- */
+export type ToastType = "success" | "error" | "info" | "warning";
+const errorWords = /\b(could not|couldn't|cannot|can't|unable|failed|fail|error|wrong|invalid|not allowed|denied|forbidden|try again)\b/i;
+const warnWords = /^(please|select|enter|choose)\b|\b(must|required|not available)\b/i;
+const successWords = /\b(success|successfully|saved|created|updated|added|published|approved|recorded|downloaded|completed|assigned|archived|closed|submitted|clocked|marked|sent|removed|deleted|uploaded)\b/i;
+/** Callers mostly pass plain text; the wording picks the colour unless a type is given. */
+function guessType(text: string): ToastType {
+  if (errorWords.test(text)) return "error";
+  if (warnWords.test(text)) return "warning";
+  if (successWords.test(text)) return "success";
+  return "info";
+}
+const ToastCtx = createContext<(text: string, type?: ToastType) => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((text: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+  const push = useCallback((text: string, type?: ToastType) => {
+    toastify(text, { type: type ?? guessType(text) });
   }, []);
   return (
     <ToastCtx.Provider value={push}>
-      {children}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className="rounded-full bg-navy-800 px-5 py-2.5 text-sm text-silk shadow-lg animate-reveal">
-            <span className="mr-2 inline-block size-2 rounded-full bg-gold-400 align-middle" />
-            {t.text}
-          </div>
-        ))}
-      </div>
+      <ConfirmProvider>{children}</ConfirmProvider>
+      <ToastContainer
+        position="top-right"
+        autoClose={3600}
+        newestOnTop
+        closeOnClick
+        pauseOnFocusLoss={false}
+        limit={4}
+        theme="light"
+        toastClassName="opsora-toast"
+      />
     </ToastCtx.Provider>
   );
 }

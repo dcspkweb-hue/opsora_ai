@@ -6,7 +6,8 @@ import { ArrowLeft } from "lucide-react";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { CoursePlayer } from "@/components/modules/academy/CoursePlayer";
 import { getCourse } from "@/modules/academy/service";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { modules } from "@/config/brand";
 
 export async function generateMetadata({
@@ -43,6 +44,10 @@ async function Course({
   const session = await getSession();
 
   if (!session) redirect("/login");
+
+  if (!hasFeature(session, "academy")) {
+    return <FeatureOff feature="academy" canManage={hasRole(session, "ADMIN")} />;
+  }
 
   const course = await getCourse(session, id);
 

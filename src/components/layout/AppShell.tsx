@@ -10,6 +10,18 @@ import { ToastProvider } from "@/components/ui/kit";
 import { Sidebar } from "./Sidebar";
 import { CommandSearch } from "./CommandSearch";
 import { NotificationBell } from "./NotificationBell";
+import { FeatureFlagsProvider, useFeatureFlags } from "./FeatureFlags";
+
+/** Hidden when the company switched Ora off in Settings → Features. */
+function AskOraButton({ onClick }: { onClick: () => void }) {
+  const { isOn } = useFeatureFlags();
+  if (!isOn("ora")) return null;
+  return (
+    <Button variant="gold" onClick={onClick} className="h-11 px-5">
+      <Sparkles size={16} /> <span className="hidden sm:inline">Ask {brand.assistant}</span>
+    </Button>
+  );
+}
 
 /** Glass app frame: sidebar · top bar (search, alerts, user) · page · Ora drawer. */
 export function AppShell({ children, user }: { children: ReactNode; user: ReactNode }) {
@@ -18,6 +30,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
   const [tour, setTour] = useState(false);
 
   return (
+    <FeatureFlagsProvider>
     <ToastProvider>
       <div className="min-h-dvh">
         {/* <Sidebar open={menu} onNavigate={() => setMenu(false)} /> */}
@@ -38,9 +51,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
                   <Compass size={16} /> App Tour
                 </Button>
               </div>
-              <Button variant="gold" onClick={() => setOra(true)} className="h-11 px-5">
-                <Sparkles size={16} /> <span className="hidden sm:inline">Ask {brand.assistant}</span>
-              </Button>
+              <AskOraButton onClick={() => setOra(true)} />
               <NotificationBell />
               {user}
             </div>
@@ -52,5 +63,6 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
         <AppTour open={tour} onClose={() => setTour(false)} onAskOra={() => setOra(true)} />
       </div>
     </ToastProvider>
+    </FeatureFlagsProvider>
   );
 }

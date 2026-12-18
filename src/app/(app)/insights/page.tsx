@@ -4,7 +4,8 @@ import { PageTitle } from "@/components/layout/PageTitle";
 import { InsightsView } from "@/components/modules/insights/InsightsView";
 import { getDashboard } from "@/modules/insights/service";
 import { modules } from "@/config/brand";
-import { getSession, hasRole } from "@/server/auth/session";
+import { getSession, hasRole, hasFeature } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 
 export const metadata: Metadata = { title: modules.insights.label };
 export const instant = false;
@@ -14,6 +15,10 @@ export default async function InsightsPage() {
 
   if (!session) {
     redirect("/login");
+  }
+
+  if (!hasFeature(session, "insights")) {
+    return <FeatureOff feature="insights" canManage={hasRole(session, "ADMIN")} />;
   }
 
   if (!hasRole(session, "MANAGER")) {

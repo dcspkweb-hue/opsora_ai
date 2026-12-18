@@ -29,6 +29,10 @@ const ACTION_LABELS: Record<string, string> = {
     "pulse.review_cycle.close": "Review Cycle Closed",
     "pulse.review_cycle.archive": "Review Cycle Archived",
 
+    "feature.enable": "Feature Turned On",
+    "feature.disable": "Feature Turned Off",
+
+    "user.profile.update": "Profile Updated",
     "user.role.change": "User Role Changed",
 };
 

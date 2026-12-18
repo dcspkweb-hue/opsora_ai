@@ -15,6 +15,7 @@ import {
   CalendarDays,
   ChevronDown,
   Fingerprint,
+  Power,
 } from "lucide-react";
 
 import { brand } from "@/config/brand";
@@ -30,6 +31,7 @@ import {
   formatAuditValue,
 } from "@/lib/audit-log-utils";
 import { BiometricSettings } from "./BiometricSettings";
+import { FeatureSettings } from "./FeatureSettings";
 
 const tabs = [
   { id: "company", label: "Company" },
@@ -37,8 +39,12 @@ const tabs = [
   { id: "roles", label: "Roles & access" },
   { id: "invitations", label: "Invitations" },
   { id: "integrations", label: "Integrations" },
+  { id: "features", label: "Features" },
   { id: "audit-logs", label: "Audit Logs" },
 ] as const;
+
+/** Tabs only owners and admins see. */
+const managerTabs = new Set<string>(["features", "audit-logs"]);
 
 type TabId = (typeof tabs)[number]["id"];
 
@@ -159,14 +165,18 @@ const integrations = [
 export function SettingsView({
   canManage,
   isOwner,
+  initialTab,
 }: {
   canManage: boolean;
   isOwner: boolean;
-
+  initialTab?: string;
 }) {
   const toast = useToast();
 
-  const [tab, setTab] = useState<TabId>("company");
+  const [tab, setTab] = useState<TabId>(() => {
+    const wanted = tabs.find((item) => item.id === initialTab);
+    return wanted && (canManage || !managerTabs.has(wanted.id)) ? wanted.id : "company";
+  });
 
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -834,7 +844,7 @@ export function SettingsView({
   return (
     <div className="space-y-4">
       <Tabs
-        tabs={canManage ? tabs : tabs.filter((item) => item.id !== "audit-logs")}
+        tabs={canManage ? tabs : tabs.filter((item) => !managerTabs.has(item.id))}
         value={tab}
         onChange={setTab}
       />
@@ -1693,6 +1703,12 @@ export function SettingsView({
             </div>
           )}
         </div>
+      )}
+
+      {tab === "features" && canManage && (
+        <GlassCard title="Features" icon={<Power size={15} />}>
+          <FeatureSettings />
+        </GlassCard>
       )}
 
       {tab === "audit-logs" && canManage && (

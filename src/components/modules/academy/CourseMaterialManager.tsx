@@ -10,6 +10,7 @@ import {
     Paperclip,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { useConfirm } from "@/components/ui/kit";
 
 type Material = {
     id: string;
@@ -123,6 +124,7 @@ export function CourseMaterialManager({
     lessons,
     courseStatus,
 }: Props) {
+    const askConfirm = useConfirm();
     const [materials, setMaterials] = useState(initialMaterials);
     const [type, setType] = useState<"VIDEO" | "DOCUMENT">("VIDEO");
     const [title, setTitle] = useState("");
@@ -248,7 +250,7 @@ export function CourseMaterialManager({
     }
 
     async function deleteMaterial(materialId: string) {
-        if (!window.confirm("Delete this course material permanently?")) {
+        if (!(await askConfirm({ title: "Delete material?", message: "Delete this course material permanently?", confirmLabel: "Delete" }))) {
             return;
         }
 

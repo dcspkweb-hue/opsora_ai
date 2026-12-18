@@ -212,3 +212,41 @@ html { scrollbar-color: rgb(40 36 95 / 0.45) rgb(243 238 227 / 0.6); }
 /* Strips that scroll sideways (tabs, chips) keep their scroll but hide the bar. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---------- Toasts (react-toastify) in brand colours ---------- */
+:root {
+  --toastify-font-family: inherit;
+  --toastify-toast-bd-radius: 18px;
+  --toastify-toast-shadow: 0 18px 40px -18px rgb(27 24 69 / 0.45);
+  --toastify-color-light: #fffdf9;
+  --toastify-text-color-light: #1b1845;
+  --toastify-color-info: #28245f;
+  --toastify-color-success: #047857;
+  --toastify-color-warning: #d48806;
+  --toastify-color-error: #c0262d;
+  --toastify-color-progress-light: linear-gradient(90deg, #fbae44, #f3cf7a);
+  --toastify-toast-offset: 16px;
+  --toastify-toast-top: 72px; /* below the app header */
+}
+.opsora-toast { border: 1px solid rgb(40 36 95 / 0.1); font-size: 0.875rem; font-weight: 500; }
+.opsora-toast.Toastify__toast--success { border-left: 4px solid #047857; }
+.opsora-toast.Toastify__toast--error { border-left: 4px solid #c0262d; }
+.opsora-toast.Toastify__toast--warning { border-left: 4px solid #fbae44; }
+.opsora-toast.Toastify__toast--info { border-left: 4px solid #28245f; }
+@media (max-width: 480px) {
+  .Toastify__toast-container { padding: 8px; }
+  .opsora-toast { margin-bottom: 8px; border-radius: 16px; }
+}
+
+/* ---------- Modals (react-modal) ---------- */
+.opsora-modal-overlay {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 1rem;
+  background: rgb(14 12 40 / 0.6); backdrop-filter: blur(4px);
+  opacity: 0; transition: opacity 180ms ease;
+}
+.opsora-modal-overlay.ReactModal__Overlay--after-open { opacity: 1; }
+.opsora-modal-overlay.ReactModal__Overlay--before-close { opacity: 0; }
+.opsora-modal { transform: translateY(12px) scale(0.98); transition: transform 180ms ease; }
+.ReactModal__Overlay--after-open .opsora-modal { transform: none; }
+.ReactModal__Overlay--before-close .opsora-modal { transform: translateY(12px) scale(0.98); }
+body.opsora-modal-open { overflow: hidden; }

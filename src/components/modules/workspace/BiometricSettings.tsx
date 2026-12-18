@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useConfirm } from "@/components/ui/kit";
 
 type DeviceStatus = "ACTIVE" | "INACTIVE";
 type AgentStatus = "ACTIVE" | "REVOKED";
@@ -133,6 +134,7 @@ export function BiometricSettings({
 }: {
     canManage: boolean;
 }) {
+    const askConfirm = useConfirm();
     const [devices, setDevices] = useState<Device[]>([]);
     const [agents, setAgents] = useState<Agent[]>([]);
     const [branches, setBranches] = useState<Branch[]>([]);
@@ -408,7 +410,7 @@ export function BiometricSettings({
 
 
     async function revokeAgent(agent: Agent) {
-        if (!window.confirm(`Revoke agent "${agent.name}"? Its token will stop working.`)) {
+        if (!(await askConfirm({ title: "Revoke agent?", message: `Revoke agent "${agent.name}"? Its token will stop working.`, confirmLabel: "Revoke" }))) {
             return;
         }
 
@@ -422,7 +424,7 @@ export function BiometricSettings({
     async function deleteMapping(mapping: Mapping) {
         if (!selectedDeviceId) return;
 
-        if (!window.confirm(`Remove PIN ${mapping.pin} mapping?`)) return;
+        if (!(await askConfirm({ title: "Remove mapping?", message: `Remove PIN ${mapping.pin} mapping?`, confirmLabel: "Remove" }))) return;
 
         await runAction(async () => {
             await request(

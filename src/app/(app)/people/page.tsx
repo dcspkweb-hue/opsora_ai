@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { PeopleView } from "@/components/modules/people/PeopleView";
 import { modules } from "@/config/brand";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { listEmployees } from "@/modules/people/service";
 import { db } from "@/server/db";
 import type { EmployeeStatus, Person } from "@/modules/people/types";
@@ -44,6 +45,10 @@ export default async function PeoplePage() {
 
   if (!session) {
     redirect("/login");
+  }
+
+  if (!hasFeature(session, "people")) {
+    return <FeatureOff feature="people" canManage={hasRole(session, "ADMIN")} />;
   }
 
   const canSeePay =

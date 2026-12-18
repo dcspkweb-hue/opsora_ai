@@ -4,8 +4,10 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import type { Role } from "@/generated/prisma/enums";
+import { featureForApiPath } from "@/config/features";
 import {
   getSessionFromRequest,
+  hasFeature,
   hasRole,
   type Session,
 } from "./auth/session";
@@ -158,6 +160,15 @@ export function route<P = Record<string, string>>(
 
       if (!session) {
         throw new ApiError(401, "Not signed in");
+      }
+
+      const feature = featureForApiPath(new URL(req.url).pathname);
+
+      if (feature && !hasFeature(session, feature)) {
+        throw new ApiError(
+          403,
+          "This feature is turned off for your company",
+        );
       }
 
       if (opts.minRole && !hasRole(session, opts.minRole)) {

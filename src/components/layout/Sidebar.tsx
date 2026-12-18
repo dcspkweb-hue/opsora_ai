@@ -12,6 +12,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { navigation } from "@/config/navigation";
+import { featureForPath } from "@/config/features";
+import { useFeatureFlags } from "./FeatureFlags";
 import { Logo } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { NavIcon } from "./icons";
@@ -33,6 +35,11 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { isOn } = useFeatureFlags();
+  // Modules an owner/admin switched off disappear from the menu.
+  const groups = navigation
+    .map((group) => ({ ...group, items: group.items.filter((item) => isOn(featureForPath(item.href))) }))
+    .filter((group) => group.items.length > 0);
 
   const [companies, setCompanies] = useState<CompanyMembership[]>([]);
   const [companiesLoading, setCompaniesLoading] = useState(true);
@@ -236,7 +243,7 @@ export function Sidebar({
       </div>
 
       <nav className="scroll-dark flex-1 space-y-5 overflow-y-auto pr-1">
-        {navigation.map((group, gi) => (
+        {groups.map((group, gi) => (
           <div key={gi}>
             {group.title && (
               <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">

@@ -5,7 +5,8 @@ import { PageTitle } from "@/components/layout/PageTitle";
 import { ShiftsView } from "@/components/modules/shifts/ShiftsView";
 import { getShiftsBoard } from "@/modules/shifts/service";
 import { modules } from "@/config/brand";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 import { db } from "@/server/db";
 
 export const instant = false;
@@ -89,6 +90,10 @@ export default async function ShiftsPage() {
 
   if (!session) {
     redirect("/login");
+  }
+
+  if (!hasFeature(session, "shifts")) {
+    return <FeatureOff feature="shifts" canManage={hasRole(session, "ADMIN")} />;
   }
 
   const company = await db.company.findUnique({

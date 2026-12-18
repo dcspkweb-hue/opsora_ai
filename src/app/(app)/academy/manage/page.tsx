@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AcademyManageView } from "@/components/modules/academy/AcademyManageView";
 import { listCourses } from "@/modules/academy/service";
-import { getSession } from "@/server/auth/session";
+import { getSession, hasFeature, hasRole } from "@/server/auth/session";
+import { FeatureOff } from "@/components/layout/FeatureOff";
 
 export const metadata: Metadata = {
     title: "Manage Academy",
@@ -14,6 +15,10 @@ export default async function AcademyManagePage() {
 
     if (!session) {
         redirect("/login");
+    }
+
+    if (!hasFeature(session, "academy")) {
+      return <FeatureOff feature="academy" canManage={hasRole(session, "ADMIN")} />;
     }
 
     if (session.role !== "OWNER" && session.role !== "ADMIN") {
