@@ -12,10 +12,14 @@ import { CommandSearch } from "./CommandSearch";
 import { NotificationBell } from "./NotificationBell";
 import { FeatureFlagsProvider, useFeatureFlags } from "./FeatureFlags";
 
-/** Hidden when the company switched Ora off in Settings → Features. */
+/** Ora is for managers and above (its API says so), and only while the company has it switched on. */
+function useCanAskOra() {
+  const { isOn, hasRole } = useFeatureFlags();
+  return isOn("ora") && hasRole("MANAGER");
+}
+
 function AskOraButton({ onClick }: { onClick: () => void }) {
-  const { isOn } = useFeatureFlags();
-  if (!isOn("ora")) return null;
+  if (!useCanAskOra()) return null;
   return (
     <Button variant="gold" onClick={onClick} className="h-11 px-5">
       <Sparkles size={16} /> <span className="hidden sm:inline">Ask {brand.assistant}</span>
@@ -25,12 +29,20 @@ function AskOraButton({ onClick }: { onClick: () => void }) {
 
 /** Glass app frame: sidebar · top bar (search, alerts, user) · page · Ora drawer. */
 export function AppShell({ children, user }: { children: ReactNode; user: ReactNode }) {
+  return (
+    <FeatureFlagsProvider>
+      <Shell user={user}>{children}</Shell>
+    </FeatureFlagsProvider>
+  );
+}
+
+function Shell({ children, user }: { children: ReactNode; user: ReactNode }) {
+  const canAskOra = useCanAskOra();
   const [menu, setMenu] = useState(false);
   const [ora, setOra] = useState(false);
   const [tour, setTour] = useState(false);
 
   return (
-    <FeatureFlagsProvider>
     <ToastProvider>
       <div className="min-h-dvh">
         {/* <Sidebar open={menu} onNavigate={() => setMenu(false)} /> */}
@@ -59,10 +71,9 @@ export function AppShell({ children, user }: { children: ReactNode; user: ReactN
           <main className="px-3 pb-8 pt-5 sm:px-5 lg:px-6">{children}</main>
         </div>
 
-        <OraPanel open={ora} onClose={() => setOra(false)} />
-        <AppTour open={tour} onClose={() => setTour(false)} onAskOra={() => setOra(true)} />
+        {canAskOra && <OraPanel open={ora} onClose={() => setOra(false)} />}
+        <AppTour open={tour} onClose={() => setTour(false)} onAskOra={canAskOra ? () => setOra(true) : undefined} />
       </div>
     </ToastProvider>
-    </FeatureFlagsProvider>
   );
 }

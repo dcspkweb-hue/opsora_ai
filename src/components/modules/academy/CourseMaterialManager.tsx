@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useServerState } from "@/lib/use-server-state";
 import {
     Upload,
     Film,
@@ -125,7 +126,7 @@ export function CourseMaterialManager({
     courseStatus,
 }: Props) {
     const askConfirm = useConfirm();
-    const [materials, setMaterials] = useState(initialMaterials);
+    const [materials, setMaterials] = useServerState(initialMaterials);
     const [type, setType] = useState<"VIDEO" | "DOCUMENT">("VIDEO");
     const [title, setTitle] = useState("");
     const [lessonId, setLessonId] = useState("");

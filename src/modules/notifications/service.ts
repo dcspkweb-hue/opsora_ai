@@ -116,7 +116,8 @@ async function roleChangeNotifications(session: Session, now: Date): Promise<App
       level: promoted ? "info" : "medium",
       title: promoted ? `You were promoted to ${roleName(to)}` : `Your role was changed to ${roleName(to)}`,
       detail: `By ${actor}${actorRole ? ` (${roleName(actorRole)})` : ""} · was ${roleName(from)} · ${change.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-      href: "/settings?tab=roles",
+      // Admins land on the member list; others on the page they can open.
+      href: session.role === "OWNER" || session.role === "ADMIN" ? "/settings?tab=roles" : session.role === "MANAGER" ? "/dashboard" : "/people",
       createdAt: change.createdAt.toISOString(),
     } satisfies AppNotification;
   });

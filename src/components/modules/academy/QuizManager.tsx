@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useServerState } from "@/lib/use-server-state";
 import {
     Plus,
     Save,
@@ -39,7 +40,7 @@ export function QuizManager({
     courseStatus,
 }: Props) {
     const askConfirm = useConfirm();
-    const [questions, setQuestions] = useState(initialQuestions);
+    const [questions, setQuestions] = useServerState(initialQuestions);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState(emptyForm);
     const [error, setError] = useState("");

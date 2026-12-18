@@ -35,10 +35,14 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isOn } = useFeatureFlags();
-  // Modules an owner/admin switched off disappear from the menu.
+  const { isOn, hasRole } = useFeatureFlags();
+  // Only what this user may open: modules that are switched on, and manager-only
+  // pages once we know the user is at least a manager.
   const groups = navigation
-    .map((group) => ({ ...group, items: group.items.filter((item) => isOn(featureForPath(item.href))) }))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => isOn(featureForPath(item.href)) && (!item.managerOnly || hasRole("MANAGER"))),
+    }))
     .filter((group) => group.items.length > 0);
 
   const [companies, setCompanies] = useState<CompanyMembership[]>([]);

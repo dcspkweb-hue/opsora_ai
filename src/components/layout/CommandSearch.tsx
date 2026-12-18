@@ -20,7 +20,7 @@ export function CommandSearch() {
   const [sel, setSel] = useState(0);
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const { isOn } = useFeatureFlags();
+  const { isOn, hasRole } = useFeatureFlags();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,8 +41,8 @@ export function CommandSearch() {
   };
 
   const results = useMemo(
-    () => items.filter((i) => isOn(featureForPath(i.href)) && `${i.label} ${i.sub}`.toLowerCase().includes(q.toLowerCase())),
-    [q, isOn],
+    () => items.filter((i) => isOn(featureForPath(i.href)) && (!i.managerOnly || hasRole("MANAGER")) && `${i.label} ${i.sub}`.toLowerCase().includes(q.toLowerCase())),
+    [q, isOn, hasRole],
   );
   const go = (href: string) => {
     setOpen(false);

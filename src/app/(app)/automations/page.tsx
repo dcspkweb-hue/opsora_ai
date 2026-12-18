@@ -13,6 +13,8 @@ export default async function AutomationsPage() {
 
   if (!session) redirect("/login");
 
+  if (!hasRole(session, "MANAGER")) redirect("/people");
+
   if (!hasFeature(session, "automations")) {
     return <FeatureOff feature="automations" canManage={hasRole(session, "ADMIN")} />;
   }

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useServerState } from "@/lib/use-server-state";
 import { useRouter } from "next/navigation";
 import {
   Award,
@@ -115,7 +116,7 @@ export function PulseView({
   const router = useRouter();
 
   const [tab, setTab] = useState<TabId>("feedback");
-  const [goals, setGoals] = useState(initialGoals);
+  const [goals, setGoals] = useServerState(initialGoals);
   const [newGoal, setNewGoal] = useState("");
   const [goalEmployeeId, setGoalEmployeeId] = useState(
     goalRecipients[0]?.id ?? "",

@@ -5,7 +5,7 @@ export type IconName = "home" | "calendar" | "users" | "chart" | "cap" | "megaph
 
 /** Sidebar navigation. Grouped like the reference design (main / modules / workspace). */
 export const navigation: { title?: string; items: NavItem[] }[] = [
-  { items: [{ href: "/dashboard", label: "Command Centre", icon: "home" }] },
+  { items: [{ href: "/dashboard", label: "Command Centre", icon: "home", managerOnly: true }] },
   {
     title: "Modules",
     items: [

@@ -43,8 +43,8 @@ const tabs = [
   { id: "audit-logs", label: "Audit Logs" },
 ] as const;
 
-/** Tabs only owners and admins see. */
-const managerTabs = new Set<string>(["features", "audit-logs"]);
+/** Tabs only owners and admins see: everything here needs admin rights on the server. */
+const managerTabs = new Set<string>(["roles", "invitations", "integrations", "features", "audit-logs"]);
 
 type TabId = (typeof tabs)[number]["id"];
 
@@ -296,7 +296,7 @@ export function SettingsView({
   }, [tab]);
 
   useEffect(() => {
-    if (tab !== "roles") return;
+    if (tab !== "roles" || !canManage) return;
 
     let cancelled = false;
 
@@ -333,7 +333,7 @@ export function SettingsView({
     return () => {
       cancelled = true;
     };
-  }, [tab]);
+  }, [tab, canManage]);
 
 
   useEffect(() => {

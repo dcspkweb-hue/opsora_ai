@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
+import { useServerState } from "@/lib/use-server-state";
 import { CheckCircle2, FileWarning, FileX2, Search, Sparkles, UserPlus } from "lucide-react";
 import type { LeaveRequest, Person } from "@/modules/people/types";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -65,8 +66,8 @@ export function PeopleView({
 }) {
   const toast = useToast();
   const [tab, setTab] = useState<TabId>("directory");
-  const [people, setPeople] = useState(initial);
-  const [leave, setLeave] = useState(initialLeave);
+  const [people, setPeople] = useServerState(initial);
+  const [leave, setLeave] = useServerState(initialLeave);
   const [q, setQ] = useState("");
   const [branch, setBranch] = useState("All");
   const [dept, setDept] = useState("All");

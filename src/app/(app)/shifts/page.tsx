@@ -128,6 +128,7 @@ export default async function ShiftsPage() {
       <ShiftsView
         data={data}
         canSelfClockIn={Boolean(session.employeeId)}
+        canManage={session.role !== "EMPLOYEE"}
       />
     </>
   );

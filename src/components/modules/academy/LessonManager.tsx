@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useServerState } from "@/lib/use-server-state";
 import { Plus, Save, Pencil, X } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/primitives";
@@ -33,7 +34,7 @@ export function LessonManager({
     initialLessons,
     courseStatus,
 }: Props) {
-    const [lessons, setLessons] = useState(initialLessons);
+    const [lessons, setLessons] = useServerState(initialLessons);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState(emptyForm);
     const [error, setError] = useState("");

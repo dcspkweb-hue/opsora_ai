@@ -8,6 +8,7 @@ import { ApiError, route } from "@/server/http";
 export const GET = route(async ({ session }) => ({
   features: session.features,
   canManage: hasRole(session, "ADMIN"),
+  role: session.role,
 }));
 
 const input = z.object({
@@ -59,7 +60,7 @@ export const PATCH = route(
         },
       });
 
-      return { features: resolveFeatureFlags(stored), canManage: true };
+      return { features: resolveFeatureFlags(stored), canManage: true, role: session.role };
     });
   },
   { minRole: "ADMIN" },

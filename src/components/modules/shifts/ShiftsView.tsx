@@ -22,7 +22,8 @@ const tabs = [
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
 
-export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSelfClockIn: boolean; }) {
+/** `canManage`: managers and above build and fill shifts; employees only see their roster and clock in. */
+export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBoard; canSelfClockIn: boolean; canManage: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -216,7 +217,8 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs tabs={tabs.map((t) => (t.id === "open" ? { ...t, count: open.length } : t.id === "swaps" ? { ...t, count: data.swaps.length } : t))} value={tab} onChange={setTab} />
+        <Tabs tabs={tabs.filter((t) => canManage || t.id !== "swaps").map((t) => (t.id === "open" ? { ...t, count: open.length } : t.id === "swaps" ? { ...t, count: data.swaps.length } : t))} value={tab} onChange={setTab} />
+        {canManage && (
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => toast("Week published · staff notified in the app and on WhatsApp")}>Publish week</Button>
           <Button variant="gold" onClick={() => toast("Ora drafted next week's roster · review before publishing")}>
@@ -242,6 +244,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
             <CalendarPlus size={15} /> New shift
           </Button>
         </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -292,7 +295,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 {employees.map((e) => (
                   <Row key={e.id} label={e.name} sub={`${e.role} · ${e.hours} h`}>
                     {data.days.map((_, day) => (
-                      <Cell key={day} items={cell(e.id, day)} onAdd={() => setDraft({ day, branch: e.branch, employeeId: e.id, role: e.role, start: "10:00", end: "18:00" })} />
+                      <Cell key={day} items={cell(e.id, day)} onAdd={canManage ? () => setDraft({ day, branch: e.branch, employeeId: e.id, role: e.role, start: "10:00", end: "18:00" }) : undefined} />
                     ))}
                   </Row>
                 ))}
@@ -303,10 +306,11 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 </Row>
               </div>
             </div>
-            <p className="text-xs text-white/65">Click an empty cell to add a shift · gold dashed = open shift · red outline = clash with leave or another shift</p>
+            <p className="text-xs text-white/65">{canManage && "Click an empty cell to add a shift · "}gold dashed = open shift · red outline = clash with leave or another shift</p>
           </GlassCard>
 
           <div className="col-span-12 grid gap-4 md:grid-cols-2 2xl:col-span-3 2xl:grid-cols-1">
+            {canManage && (
             <GlassCard title="Ora suggests" icon={<Sparkles size={15} />} delay={250} className="!border-gold-400/40">
               {suggestion ? (
                 <div className="space-y-3 text-sm">
@@ -324,7 +328,9 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                         className="px-3 py-1.5 text-xs"
                         disabled={assigningShiftId !== null}
                         onClick={() => assign(suggestion.id, freeEmployee.id)}
-                      ></Button>
+                      >
+                        Assign {freeEmployee.name.split(" ")[0]}
+                      </Button>
                     )}
                     <Button className="px-3 py-1.5 text-xs" onClick={() => setTab("open")}>
                       See all open
@@ -335,6 +341,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                 <p className="text-sm text-white/70">Every shift is covered this week.</p>
               )}
             </GlassCard>
+            )}
             <GlassCard title="Clock-in rules" icon={<ShieldCheck size={15} />} delay={320}>
               <ul className="space-y-2 text-sm text-white/80">
                 <li className="flex gap-2"><MapPin size={15} className="mt-0.5 text-gold-700" /> GPS geofence 200 m + selfie</li>
@@ -484,6 +491,7 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                   ))}
                 </Select>
               </Field> */}
+              {canManage && (
               <Field label="Assign to">
                 <Select
                   defaultValue=""
@@ -504,12 +512,13 @@ export function ShiftsView({ data, canSelfClockIn }: { data: ShiftsBoard, canSel
                     ))}
                 </Select>
               </Field>
+              )}
             </GlassCard>
           ))}
         </div>
       )}
 
-      {tab === "swaps" && (
+      {tab === "swaps" && canManage && (
         <div className="grid gap-4 md:grid-cols-2">
           {data.swaps.map((w, i) => (
             <GlassCard key={w.id} delay={80 * i} title={`${w.from} → ${w.to}`} icon={<Repeat size={15} />}>
