@@ -57,3 +57,33 @@ test("worked minutes are never negative and are capped for forgotten clock-outs"
   assert.equal(formatMinutes(510), "8h 30m");
   assert.equal(formatMinutes(45), "45m");
 });
+
+test("shift local times convert cleanly for any company timezone without double offset", () => {
+  const toZonedTime = (key: string, hhmm: string, tz: string) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    const start = zonedDayStart(key, tz);
+    return new Date(start.getTime() + (h * 60 + m) * 60_000);
+  };
+  const fmt = (d: Date, tz: string) =>
+    d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz });
+
+  // Asia/Karachi (UTC+5): 09:00-18:00 local must be 04:00-13:00 UTC and display 09:00-18:00
+  const khiStart = toZonedTime("2026-12-21", "09:00", "Asia/Karachi");
+  const khiEnd = toZonedTime("2026-12-21", "18:00", "Asia/Karachi");
+  assert.equal(khiStart.toISOString(), "2026-12-21T04:00:00.000Z");
+  assert.equal(khiEnd.toISOString(), "2026-12-21T13:00:00.000Z");
+  assert.equal(fmt(khiStart, "Asia/Karachi"), "09:00");
+  assert.equal(fmt(khiEnd, "Asia/Karachi"), "18:00");
+
+  // America/New_York (UTC-5 in Dec): 09:00-18:00 local must display 09:00-18:00
+  const nyStart = toZonedTime("2026-12-21", "09:00", "America/New_York");
+  const nyEnd = toZonedTime("2026-12-21", "18:00", "America/New_York");
+  assert.equal(nyStart.toISOString(), "2026-12-21T14:00:00.000Z");
+  assert.equal(fmt(nyStart, "America/New_York"), "09:00");
+  assert.equal(fmt(nyEnd, "America/New_York"), "18:00");
+
+  // UTC: 09:00-18:00 local must be 09:00-18:00 UTC
+  const utcStart = toZonedTime("2026-12-21", "09:00", "UTC");
+  assert.equal(utcStart.toISOString(), "2026-12-21T09:00:00.000Z");
+  assert.equal(fmt(utcStart, "UTC"), "09:00");
+});

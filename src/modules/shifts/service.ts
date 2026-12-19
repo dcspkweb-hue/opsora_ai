@@ -1,4 +1,5 @@
 import "server-only";
+import { addDays, dateKeyIn, weekKeys, zonedDayStart } from "@/modules/attendance/calendar";
 import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
@@ -1150,20 +1151,11 @@ const WEEKDAY_INDEX: Record<string, number> = {
   SUNDAY: 6,
 };
 
-function getMondayOfWeek(baseDate: Date): Date {
-  const d = new Date(baseDate);
-  d.setHours(0, 0, 0, 0);
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d;
-}
-
-function parseTimeOnDate(date: Date, hhmm: string): Date {
+function zonedTimeOnDate(key: string, hhmm: string, timezone: string): Date {
   const [hStr, mStr] = hhmm.split(":");
-  const result = new Date(date);
-  result.setHours(Number(hStr) || 0, Number(mStr) || 0, 0, 0);
-  return result;
+  const dayStart = zonedDayStart(key, timezone);
+  const minutes = (Number(hStr) || 0) * 60 + (Number(mStr) || 0);
+  return new Date(dayStart.getTime() + minutes * 60_000);
 }
 
 export async function generateShiftsForWeek(input: {
@@ -1176,6 +1168,7 @@ export async function generateShiftsForWeek(input: {
     where: { id: input.companyId },
     select: {
       id: true,
+      timezone: true,
       defaultWorkScheduleId: true,
       defaultWorkSchedule: {
         include: { days: true },
@@ -1191,6 +1184,7 @@ export async function generateShiftsForWeek(input: {
     throw new ApiError(404, "Company not found.");
   }
 
+  const timezone = company.timezone || "Asia/Karachi";
   const defaultLocationId = company.locations[0]?.id;
   if (!defaultLocationId) {
     throw new ApiError(
@@ -1199,9 +1193,10 @@ export async function generateShiftsForWeek(input: {
     );
   }
 
-  const monday = getMondayOfWeek(input.weekDate ?? new Date());
-  const sundayEnd = new Date(monday);
-  sundayEnd.setDate(sundayEnd.getDate() + 7);
+  const anchorKey = dateKeyIn(input.weekDate ?? new Date(), timezone);
+  const week = weekKeys(anchorKey);
+  const weekStart = zonedDayStart(week[0], timezone);
+  const weekEnd = zonedDayStart(addDays(week[6], 1), timezone);
 
   const employees = await db.employee.findMany({
     where: {
@@ -1223,7 +1218,7 @@ export async function generateShiftsForWeek(input: {
   const existingShifts = await db.shift.findMany({
     where: {
       companyId: input.companyId,
-      startsAt: { gte: monday, lt: sundayEnd },
+      startsAt: { gte: weekStart, lt: weekEnd },
       employeeId: { not: null },
     },
     select: {
@@ -1233,10 +1228,7 @@ export async function generateShiftsForWeek(input: {
   });
 
   const existingKeys = new Set(
-    existingShifts.map((s) => {
-      const d = new Date(s.startsAt);
-      return `${s.employeeId}:${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    }),
+    existingShifts.map((s) => `${s.employeeId}:${dateKeyIn(s.startsAt, timezone)}`),
   );
 
   const shiftsToCreate: Array<{
@@ -1247,6 +1239,7 @@ export async function generateShiftsForWeek(input: {
     startsAt: Date;
     endsAt: Date;
     status: "PUBLISHED";
+    notes: string | null;
   }> = [];
 
   for (const emp of employees) {
@@ -1260,16 +1253,16 @@ export async function generateShiftsForWeek(input: {
       const offset = WEEKDAY_INDEX[day.weekday];
       if (offset === undefined) continue;
 
-      const shiftDate = new Date(monday);
-      shiftDate.setDate(monday.getDate() + offset);
-      const key = `${emp.id}:${shiftDate.getFullYear()}-${shiftDate.getMonth()}-${shiftDate.getDate()}`;
+      const dayKey = week[offset];
+      if (!dayKey) continue;
 
+      const key = `${emp.id}:${dayKey}`;
       if (existingKeys.has(key)) continue;
 
-      const startsAt = parseTimeOnDate(shiftDate, day.startTime);
-      const endsAt = parseTimeOnDate(shiftDate, day.endTime);
+      const startsAt = zonedTimeOnDate(dayKey, day.startTime, timezone);
+      let endsAt = zonedTimeOnDate(dayKey, day.endTime, timezone);
       if (endsAt <= startsAt) {
-        endsAt.setDate(endsAt.getDate() + 1);
+        endsAt = zonedTimeOnDate(addDays(dayKey, 1), day.endTime, timezone);
       }
 
       shiftsToCreate.push({
@@ -1280,6 +1273,7 @@ export async function generateShiftsForWeek(input: {
         startsAt,
         endsAt,
         status: "PUBLISHED",
+        notes: day.breakMinutes > 0 ? `Break: ${day.breakMinutes} min` : null,
       });
       existingKeys.add(key);
     }
@@ -1299,14 +1293,20 @@ export async function autoScheduleWeek(input: {
   companyId: string;
   weekDate?: Date;
 }) {
-  const monday = getMondayOfWeek(input.weekDate ?? new Date());
-  const sundayEnd = new Date(monday);
-  sundayEnd.setDate(sundayEnd.getDate() + 7);
+  const company = await db.company.findUnique({
+    where: { id: input.companyId },
+    select: { timezone: true },
+  });
+  const timezone = company?.timezone || "Asia/Karachi";
+  const anchorKey = dateKeyIn(input.weekDate ?? new Date(), timezone);
+  const week = weekKeys(anchorKey);
+  const weekStart = zonedDayStart(week[0], timezone);
+  const weekEnd = zonedDayStart(addDays(week[6], 1), timezone);
 
   // 1. Generate any missing shifts from active schedules
   const generated = await generateShiftsForWeek({
     companyId: input.companyId,
-    weekDate: monday,
+    weekDate: input.weekDate,
   });
 
   // 2. Assign any open (unassigned) shifts in the week to available active employees
@@ -1314,7 +1314,7 @@ export async function autoScheduleWeek(input: {
     where: {
       companyId: input.companyId,
       employeeId: null,
-      startsAt: { gte: monday, lt: sundayEnd },
+      startsAt: { gte: weekStart, lt: weekEnd },
     },
     orderBy: { startsAt: "asc" },
   });
@@ -1332,22 +1332,18 @@ export async function autoScheduleWeek(input: {
     where: {
       companyId: input.companyId,
       employeeId: { not: null },
-      startsAt: { gte: monday, lt: sundayEnd },
+      startsAt: { gte: weekStart, lt: weekEnd },
     },
     select: { employeeId: true, startsAt: true },
   });
 
   const busyKeys = new Set(
-    weekShifts.map((s) => {
-      const d = new Date(s.startsAt);
-      return `${s.employeeId}:${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    }),
+    weekShifts.map((s) => `${s.employeeId}:${dateKeyIn(s.startsAt, timezone)}`),
   );
 
   let assignedOpenCount = 0;
   for (const shift of openShifts) {
-    const d = new Date(shift.startsAt);
-    const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const dayKey = dateKeyIn(shift.startsAt, timezone);
     const candidate = employees.find(
       (e) =>
         !busyKeys.has(`${e.id}:${dayKey}`) &&
