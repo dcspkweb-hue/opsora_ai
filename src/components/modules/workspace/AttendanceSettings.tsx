@@ -671,13 +671,13 @@ export function AttendanceSettings({
                             </div>
 
                             <div className="flex items-center gap-2">
-                                <button
+                                {/* <button
                                     type="button"
                                     className={buttonClass}
                                     onClick={() => void openAssignModal(schedule.id)}
                                 >
                                     Assign employees
-                                </button>
+                                </button> */}
                                 <button
                                     type="button"
                                     className={buttonClass}
@@ -921,11 +921,10 @@ export function AttendanceSettings({
                                             {policy.name}
                                         </span>
                                         <span
-                                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                                policy.isActive
-                                                    ? "bg-emerald-500/15 text-emerald-300"
-                                                    : "bg-white/10 text-white/50"
-                                            }`}
+                                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${policy.isActive
+                                                ? "bg-emerald-500/15 text-emerald-300"
+                                                : "bg-white/10 text-white/50"
+                                                }`}
                                         >
                                             {policy.isActive ? "Active" : "Inactive"}
                                         </span>
