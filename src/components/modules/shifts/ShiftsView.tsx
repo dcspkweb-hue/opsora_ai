@@ -245,8 +245,35 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
         <Tabs tabs={tabs.filter((t) => canManage || t.id !== "swaps").map((t) => (t.id === "open" ? { ...t, count: open.length } : t.id === "swaps" ? { ...t, count: data.swaps.length } : t))} value={tab} onChange={setTab} />
         {canManage && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => toast("Week published · staff notified in the app and on WhatsApp")}>Publish week</Button>
-          <Button variant="gold" onClick={() => toast("Ora drafted next week's roster · review before publishing")}>
+          <Button
+            onClick={async () => {
+              try {
+                const res = await fetch("/api/v1/shifts/publish-week", { method: "POST" });
+                const body = await res.json();
+                if (!res.ok) throw new Error(body?.error ?? "Failed to publish week");
+                toast(`Published week · ${body.createdCount ?? 0} shift(s) created`);
+                window.location.reload();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Failed to publish week");
+              }
+            }}
+          >
+            Publish week
+          </Button>
+          <Button
+            variant="gold"
+            onClick={async () => {
+              try {
+                const res = await fetch("/api/v1/shifts/auto-schedule", { method: "POST" });
+                const body = await res.json();
+                if (!res.ok) throw new Error(body?.error ?? "Failed to auto-schedule");
+                toast(`Auto-scheduled · ${body.createdCount ?? 0} created, ${body.assignedOpenCount ?? 0} open shift(s) assigned`);
+                window.location.reload();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Failed to auto-schedule");
+              }
+            }}
+          >
             <Sparkles size={15} /> Auto-schedule
           </Button>
           {/* <Button variant="glass" className="!bg-silk !text-navy-900" onClick={() => setDraft({ day: 0, branch: data.branches[0], start: "10:00", end: "18:00", employeeId: null })}>

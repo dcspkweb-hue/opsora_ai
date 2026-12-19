@@ -223,6 +223,9 @@ export async function createEmployee(
 }
 
 export const employeeUpdateInput = employeeInput
+  .extend({
+    managerId: z.string().min(1).nullable().optional(),
+  })
   .partial()
   .refine(
     (input) => Object.keys(input).length > 0,
@@ -481,4 +484,4 @@ export async function linkEmployeeToUser(
 
     throw error;
   }
-}
+}

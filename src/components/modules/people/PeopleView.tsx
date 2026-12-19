@@ -104,6 +104,7 @@ export function PeopleView({
   >("overview");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [applyingLeave, setApplyingLeave] = useState(false);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
   const [jobDescription, setJobDescription] = useState<JobDescription | null>(null);
@@ -456,9 +457,88 @@ export function PeopleView({
 
               )}
               {ptab === "documents" && (
-                selected.documents.length > 0
-                  ? <DocList docs={selected.documents} />
-                  : <Empty text="No employee documents found." />
+                <div className="space-y-3">
+                  {canManageEmployees && (
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const form = e.currentTarget;
+                        const input = form.elements.namedItem("docKind") as HTMLInputElement;
+                        const kind = input?.value.trim();
+                        if (!kind) return;
+                        try {
+                          const res = await fetch(`/api/v1/employees/${encodeURIComponent(selected.id)}/documents`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ kind }),
+                          });
+                          const doc = await res.json();
+                          if (!res.ok) throw new Error(doc?.error ?? "Failed to request document");
+                          setPeople((prev) =>
+                            prev.map((p) =>
+                              p.id === selected.id
+                                ? {
+                                    ...p,
+                                    documents: [
+                                      ...p.documents,
+                                      { id: doc.id, name: doc.kind, status: "missing", note: "Requested" },
+                                    ],
+                                  }
+                                : p,
+                            ),
+                          );
+                          input.value = "";
+                          toast(`Requested ${kind} from ${selected.name}`);
+                        } catch (err) {
+                          toast(err instanceof Error ? err.message : "Failed to request document");
+                        }
+                      }}
+                    >
+                      <Input name="docKind" placeholder="Request document (e.g. CNIC copy, Contract)" className="flex-1 min-w-[200px]" />
+                      <Button type="submit" variant="gold" className="px-3 py-1.5 text-xs">Request document</Button>
+                    </form>
+                  )}
+                  {selected.documents.length > 0 ? (
+                    <DocList
+                      docs={selected.documents}
+                      employeeId={selected.id}
+                      canDelete={canManageEmployees}
+                      onUploaded={(docId, name, fileUrl) => {
+                        setPeople((prev) =>
+                          prev.map((p) =>
+                            p.id === selected.id
+                              ? {
+                                  ...p,
+                                  documents: p.documents.map((d) =>
+                                    d.id === docId || d.name === name
+                                      ? { ...d, status: "ok", note: "Uploaded", fileUrl }
+                                      : d,
+                                  ),
+                                }
+                              : p,
+                          ),
+                        );
+                        toast("Document uploaded");
+                      }}
+                      onDeleted={(docId) => {
+                        setPeople((prev) =>
+                          prev.map((p) =>
+                            p.id === selected.id
+                              ? {
+                                  ...p,
+                                  documents: p.documents.filter((d) => d.id !== docId),
+                                }
+                              : p,
+                          ),
+                        );
+                        toast("Document deleted");
+                      }}
+                    />
+                  ) : (
+                    <Empty text="No employee documents found." />
+                  )}
+                </div>
               )}
 
               {ptab === "job-description" && (
@@ -582,7 +662,18 @@ export function PeopleView({
       )}
 
       {tab === "leave" && (
-        <GlassCard delay={80} title="Leave requests" action={<Badge tone="gold">{pending.length} pending</Badge>}>
+        <GlassCard
+          delay={80}
+          title="Leave requests"
+          action={
+            <div className="flex items-center gap-2">
+              <Badge tone="gold">{pending.length} pending</Badge>
+              <Button variant="gold" className="px-3 py-1.5 text-xs" onClick={() => setApplyingLeave(true)}>
+                Apply for leave
+              </Button>
+            </div>
+          }
+        >
           <div className="space-y-2">
             {leave.length === 0 && (
               <Empty text="No leave requests found." />
@@ -689,6 +780,7 @@ export function PeopleView({
           open={editing}
           onClose={() => setEditing(false)}
           person={selected}
+          people={people}
           locations={locations}
           departments={departments}
           canSeePay={canSeePay}
@@ -705,6 +797,15 @@ export function PeopleView({
           }}
         />
       )}
+      <ApplyLeaveModal
+        open={applyingLeave}
+        onClose={() => setApplyingLeave(false)}
+        onCreated={(newReq) => {
+          setLeave((prev) => [newReq, ...prev]);
+          setApplyingLeave(false);
+          toast("Leave request submitted");
+        }}
+      />
 
     </div>
   );
@@ -725,14 +826,85 @@ function cellCls(value: string) {
   return cn("whitespace-nowrap px-3 py-2.5", unsetValues.has(value) ? "text-xs italic text-white/50" : "text-white/90");
 }
 
-function DocList({ docs }: { docs: Person["documents"] }) {
+function DocList({
+  docs,
+  employeeId,
+  canDelete,
+  onUploaded,
+  onDeleted,
+}: {
+  docs: Person["documents"];
+  employeeId?: string;
+  canDelete?: boolean;
+  onUploaded?: (docId: string | undefined, name: string, fileUrl?: string) => void;
+  onDeleted?: (docId: string) => void;
+}) {
   return (
     <ul className="space-y-2 text-sm">
       {docs.map((d) => (
-        <li key={d.name} className="glass-inset flex items-center gap-2 rounded-xl p-2.5">
+        <li key={d.id ?? d.name} className="glass-inset flex items-center gap-2 rounded-xl p-2.5">
           {d.status === "ok" ? <CheckCircle2 size={16} className="text-emerald-300" /> : d.status === "expiring" ? <FileWarning size={16} className="text-gold-700" /> : <FileX2 size={16} className="text-red-300" />}
           <span className="flex-1">{d.name}</span>
           <span className="text-xs text-white/65">{d.note ?? (d.status === "missing" ? "Missing" : "On file")}</span>
+          {d.fileUrl && (
+            <a
+              href={d.fileUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/15"
+            >
+              View
+            </a>
+          )}
+          {employeeId && d.id && d.status === "missing" && (
+            <label className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/15">
+              Upload
+              <input
+                type="file"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    const res = await fetch(
+                      `/api/v1/employees/${encodeURIComponent(employeeId)}/documents/${encodeURIComponent(d.id!)}`,
+                      {
+                        method: "PATCH",
+                        body: formData,
+                      },
+                    );
+                    const body = await res.json();
+                    if (!res.ok) throw new Error(body?.error ?? "Upload failed");
+                    onUploaded?.(d.id, d.name, body?.fileUrl);
+                  } catch {
+                    // handled by parent
+                  }
+                }}
+              />
+            </label>
+          )}
+          {employeeId && d.id && canDelete && (
+            <button
+              type="button"
+              className="rounded-lg border border-red-400/25 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-200 hover:bg-red-500/20"
+              onClick={async () => {
+                try {
+                  const res = await fetch(
+                    `/api/v1/employees/${encodeURIComponent(employeeId)}/documents/${encodeURIComponent(d.id!)}`,
+                    { method: "DELETE" },
+                  );
+                  if (!res.ok) return;
+                  onDeleted?.(d.id!);
+                } catch {
+                  // ignore
+                }
+              }}
+            >
+              Delete
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -803,12 +975,15 @@ function AddEmployee({
           : {}),
       };
 
-      const response = await fetch("/api/v1/employees", {
+      const response = await fetch("/api/v1/settings/invitations", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          email: f.email.trim(),
+          role: (f as { role?: string }).role || "EMPLOYEE",
+        }),
       });
 
       const result = await response.json();
@@ -819,9 +994,12 @@ function AddEmployee({
           : "";
 
         throw new Error(
-          fieldErrors || result.error || "Unable to create employee.",
+          fieldErrors || result.error || "Unable to send invitation.",
         );
       }
+
+      onClose();
+      return;
 
       const person: Person = {
         id: result.id,
@@ -873,129 +1051,37 @@ function AddEmployee({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Add employee" wide>
-      <form
-        className="space-y-4"
-        onSubmit={handleSubmit}
-        onChange={(e) => {
-          const form = e.currentTarget;
-          const requiredFields = [
-            form.querySelector<HTMLInputElement>('[name="name"]'),
-            form.querySelector<HTMLInputElement>('[name="jobTitle"]'),
-            form.querySelector<HTMLInputElement>('[name="phone"]'),
-          ];
-
-          const filled = requiredFields.filter(
-            (field) => field?.value.trim(),
-          ).length;
-
-          setProgress(Math.round((filled / 3) * 100));
-        }}
-      >
-        <Progress value={progress} />
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Full name">
-            <Input
-              name="name"
-              required
-              placeholder="e.g. Ahmed Khan"
-              value={f.name}
-              onChange={(e) =>
-                setF({ ...f, name: e.target.value })
-              }
-            />
-          </Field>
-
+    <Modal open={open} onClose={onClose} title="Invite employee">
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <div className="grid gap-3">
           <Field label="Email address">
             <Input
               name="email"
               type="email"
-              placeholder="employee@example.com"
+              required
+              placeholder="colleague@company.com"
               value={f.email}
-              onChange={(e) =>
-                setF({ ...f, email: e.target.value })
-              }
+              onChange={(e) => setF({ ...f, email: e.target.value })}
             />
           </Field>
 
-          <Field label="Job title">
-            <Input
-              name="jobTitle"
-              required
-              placeholder="e.g. Software Engineer"
-              value={f.jobTitle}
-              onChange={(e) =>
-                setF({ ...f, jobTitle: e.target.value })
-              }
-            />
-          </Field>
-
-          <Field label="Phone">
-            <Input
-              name="phone"
-              required
-              inputMode="tel"
-              placeholder="03xx-xxxxxxx"
-              value={f.phone}
-              onChange={(e) =>
-                setF({ ...f, phone: e.target.value })
-              }
-            />
-          </Field>
-
-          <Field label="Branch">
+          <Field label="Organization role">
             <Select
-              value={f.locationId}
+              name="role"
+              value={(f as { role?: string }).role || "EMPLOYEE"}
               onChange={(e) =>
-                setF({ ...f, locationId: e.target.value })
+                setF({ ...f, role: e.target.value } as typeof f)
               }
             >
-              <option value="">Not assigned</option>
-              {locations.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {location.name}
-                </option>
-              ))}
+              <option value="EMPLOYEE">Employee</option>
+              <option value="MANAGER">Manager</option>
+              <option value="ADMIN">Admin</option>
             </Select>
           </Field>
-
-          <Field label="Department">
-            <Select
-              value={f.departmentId}
-              onChange={(e) =>
-                setF({ ...f, departmentId: e.target.value })
-              }
-            >
-              <option value="">Not assigned</option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {canSeePay && (
-            <Field
-              label="Monthly salary (PKR)"
-              hint="Visible to admins only"
-            >
-              <Input
-                type="number"
-                min={0}
-                step={1}
-                value={f.salary}
-                onChange={(e) =>
-                  setF({ ...f, salary: e.target.value })
-                }
-              />
-            </Field>
-          )}
         </div>
 
         {error && (
-          <p className="rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-300">
+          <p className="text-sm text-red-300" role="alert">
             {error}
           </p>
         )}
@@ -1014,7 +1100,7 @@ function AddEmployee({
             type="submit"
             disabled={loading}
           >
-            {loading ? "Saving..." : "Save employee"}
+            {loading ? "Sending..." : "Send invite"}
           </Button>
         </div>
       </form>
@@ -1028,6 +1114,7 @@ function EditEmployee({
   onClose,
   onSave,
   person,
+  people,
   locations,
   departments,
   canSeePay,
@@ -1036,6 +1123,7 @@ function EditEmployee({
   onClose: () => void;
   onSave: (person: Person) => void;
   person: Person;
+  people: Person[];
   locations: OrganizationOption[];
   departments: OrganizationOption[];
   canSeePay: boolean;
@@ -1049,6 +1137,8 @@ function EditEmployee({
       locations.find((item) => item.name === person.branch)?.id ?? "",
     departmentId:
       departments.find((item) => item.name === person.department)?.id ?? "",
+    managerId:
+      people.find((item) => item.name === person.manager)?.id ?? "",
     salary:
       person.salaryPKR === null ? "" : String(person.salaryPKR),
   });
@@ -1146,6 +1236,9 @@ function EditEmployee({
           departments.find(
             (item) => item.id === result.departmentId,
           )?.name ??
+          "Not assigned",
+        manager:
+          people.find((item) => item.id === f.managerId)?.name ??
           "Not assigned",
         phone: result.phone ?? "",
         email: result.email ?? person.email ?? "",
@@ -1264,6 +1357,25 @@ function EditEmployee({
             </Select>
           </Field>
 
+          <Field label="Manager">
+            <Select
+              name="managerId"
+              value={f.managerId}
+              onChange={(e) =>
+                setF({ ...f, managerId: e.target.value })
+              }
+            >
+              <option value="">Not assigned</option>
+              {people
+                .filter((item) => item.id !== person.id)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+
           {canSeePay && (
             <Field
               label="Monthly salary (PKR)"
@@ -1343,6 +1455,7 @@ function JobDescriptionPanel({
   const askConfirm = useConfirm();
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState(false);
+  const [applyingLeave, setApplyingLeave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -1646,5 +1759,96 @@ function JobDescriptionPanel({
         <p className="text-sm text-red-300">{formError}</p>
       )}
     </div>
+  );
+}
+
+function ApplyLeaveModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (req: LeaveRequest) => void;
+}) {
+  const [kind, setKind] = useState<"ANNUAL" | "SICK" | "CASUAL" | "UNPAID">("ANNUAL");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [reason, setReason] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/v1/leaves", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, startDate, endDate, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "Unable to submit leave request");
+      const empName = data.employee
+        ? `${data.employee.firstName} ${data.employee.lastName}`.trim()
+        : "You";
+      const kindLabel = kind.charAt(0) + kind.slice(1).toLowerCase();
+      onCreated({
+        id: data.id,
+        employee: empName,
+        type: kindLabel as LeaveRequest["type"],
+        from: startDate,
+        to: endDate,
+        days: data.days ?? 1,
+        reason,
+        status: "Pending",
+      });
+      setStartDate("");
+      setEndDate("");
+      setReason("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Apply for leave">
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <Field label="Leave type">
+          <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value="ANNUAL">Annual</option>
+            <option value="SICK">Sick</option>
+            <option value="CASUAL">Casual</option>
+            <option value="UNPAID">Unpaid</option>
+          </Select>
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Start date">
+            <Input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </Field>
+          <Field label="End date">
+            <Input type="date" required value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Reason">
+          <Input
+            required
+            placeholder="Brief reason for leave"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+        {error && <p className="text-sm text-red-300">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="gold" disabled={loading}>
+            {loading ? "Submitting..." : "Submit request"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

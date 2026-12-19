@@ -9,6 +9,57 @@ export const leaveDecisionInput = z.object({
     status: z.enum(["APPROVED", "REJECTED"]),
 });
 
+export const leaveCreateInput = z.object({
+    kind: z.enum(["ANNUAL", "SICK", "CASUAL", "UNPAID"]).default("ANNUAL"),
+    startDate: z.string().min(1),
+    endDate: z.string().min(1),
+    reason: z.string().trim().min(3, "Please provide a brief reason").max(500),
+});
+
+export async function createLeaveRequest(
+    companyId: string,
+    employeeId: string | undefined,
+    input: z.infer<typeof leaveCreateInput>,
+) {
+    if (!employeeId) {
+        throw new ApiError(400, "No employee profile is linked to your account.");
+    }
+
+    const start = new Date(input.startDate);
+    const end = new Date(input.endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        throw new ApiError(400, "Invalid leave dates.");
+    }
+    if (end < start) {
+        throw new ApiError(400, "End date must be on or after start date.");
+    }
+
+    const msPerDay = 1000 * 60 * 60 * 24;
+    const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / msPerDay) + 1);
+
+    return db.leaveRequest.create({
+        data: {
+            companyId,
+            employeeId,
+            type: input.kind,
+            startDate: start,
+            endDate: end,
+            reason: input.reason,
+            status: "PENDING",
+        },
+        include: {
+            employee: {
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    jobTitle: true,
+                },
+            },
+        },
+    });
+}
+
 async function getManagerLocationIds(userId: string, companyId: string) {
     const scopes = await db.managerScope.findMany({
         where: {

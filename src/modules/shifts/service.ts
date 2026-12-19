@@ -1140,3 +1140,260 @@ export async function clockOutEmployee(
   });
 }
 
+const WEEKDAY_INDEX: Record<string, number> = {
+  MONDAY: 0,
+  TUESDAY: 1,
+  WEDNESDAY: 2,
+  THURSDAY: 3,
+  FRIDAY: 4,
+  SATURDAY: 5,
+  SUNDAY: 6,
+};
+
+function getMondayOfWeek(baseDate: Date): Date {
+  const d = new Date(baseDate);
+  d.setHours(0, 0, 0, 0);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+function parseTimeOnDate(date: Date, hhmm: string): Date {
+  const [hStr, mStr] = hhmm.split(":");
+  const result = new Date(date);
+  result.setHours(Number(hStr) || 0, Number(mStr) || 0, 0, 0);
+  return result;
+}
+
+export async function generateShiftsForWeek(input: {
+  companyId: string;
+  weekDate?: Date;
+  employeeIds?: string[];
+  workScheduleId?: string;
+}) {
+  const company = await db.company.findUnique({
+    where: { id: input.companyId },
+    select: {
+      id: true,
+      defaultWorkScheduleId: true,
+      defaultWorkSchedule: {
+        include: { days: true },
+      },
+      locations: {
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!company) {
+    throw new ApiError(404, "Company not found.");
+  }
+
+  const defaultLocationId = company.locations[0]?.id;
+  if (!defaultLocationId) {
+    throw new ApiError(
+      400,
+      "At least one company branch/location is required to generate shifts.",
+    );
+  }
+
+  const monday = getMondayOfWeek(input.weekDate ?? new Date());
+  const sundayEnd = new Date(monday);
+  sundayEnd.setDate(sundayEnd.getDate() + 7);
+
+  const employees = await db.employee.findMany({
+    where: {
+      companyId: input.companyId,
+      status: "ACTIVE",
+      ...(input.employeeIds?.length ? { id: { in: input.employeeIds } } : {}),
+      ...(input.workScheduleId ? { workScheduleId: input.workScheduleId } : {}),
+    },
+    select: {
+      id: true,
+      jobTitle: true,
+      locationId: true,
+      workSchedule: {
+        include: { days: true },
+      },
+    },
+  });
+
+  const existingShifts = await db.shift.findMany({
+    where: {
+      companyId: input.companyId,
+      startsAt: { gte: monday, lt: sundayEnd },
+      employeeId: { not: null },
+    },
+    select: {
+      employeeId: true,
+      startsAt: true,
+    },
+  });
+
+  const existingKeys = new Set(
+    existingShifts.map((s) => {
+      const d = new Date(s.startsAt);
+      return `${s.employeeId}:${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }),
+  );
+
+  const shiftsToCreate: Array<{
+    companyId: string;
+    employeeId: string;
+    locationId: string;
+    role: string | null;
+    startsAt: Date;
+    endsAt: Date;
+    status: "PUBLISHED";
+  }> = [];
+
+  for (const emp of employees) {
+    const schedule = emp.workSchedule ?? company.defaultWorkSchedule;
+    if (!schedule || !schedule.isActive) continue;
+
+    const locationId = emp.locationId ?? defaultLocationId;
+
+    for (const day of schedule.days) {
+      if (!day.isWorkingDay || !day.startTime || !day.endTime) continue;
+      const offset = WEEKDAY_INDEX[day.weekday];
+      if (offset === undefined) continue;
+
+      const shiftDate = new Date(monday);
+      shiftDate.setDate(monday.getDate() + offset);
+      const key = `${emp.id}:${shiftDate.getFullYear()}-${shiftDate.getMonth()}-${shiftDate.getDate()}`;
+
+      if (existingKeys.has(key)) continue;
+
+      const startsAt = parseTimeOnDate(shiftDate, day.startTime);
+      const endsAt = parseTimeOnDate(shiftDate, day.endTime);
+      if (endsAt <= startsAt) {
+        endsAt.setDate(endsAt.getDate() + 1);
+      }
+
+      shiftsToCreate.push({
+        companyId: input.companyId,
+        employeeId: emp.id,
+        locationId,
+        role: emp.jobTitle ?? null,
+        startsAt,
+        endsAt,
+        status: "PUBLISHED",
+      });
+      existingKeys.add(key);
+    }
+  }
+
+  if (shiftsToCreate.length > 0) {
+    await db.shift.createMany({ data: shiftsToCreate });
+  }
+
+  return {
+    createdCount: shiftsToCreate.length,
+    employeeCount: employees.length,
+  };
+}
+
+export async function autoScheduleWeek(input: {
+  companyId: string;
+  weekDate?: Date;
+}) {
+  const monday = getMondayOfWeek(input.weekDate ?? new Date());
+  const sundayEnd = new Date(monday);
+  sundayEnd.setDate(sundayEnd.getDate() + 7);
+
+  // 1. Generate any missing shifts from active schedules
+  const generated = await generateShiftsForWeek({
+    companyId: input.companyId,
+    weekDate: monday,
+  });
+
+  // 2. Assign any open (unassigned) shifts in the week to available active employees
+  const openShifts = await db.shift.findMany({
+    where: {
+      companyId: input.companyId,
+      employeeId: null,
+      startsAt: { gte: monday, lt: sundayEnd },
+    },
+    orderBy: { startsAt: "asc" },
+  });
+
+  if (openShifts.length === 0) {
+    return { ...generated, assignedOpenCount: 0 };
+  }
+
+  const employees = await db.employee.findMany({
+    where: { companyId: input.companyId, status: "ACTIVE" },
+    select: { id: true, locationId: true, jobTitle: true },
+  });
+
+  const weekShifts = await db.shift.findMany({
+    where: {
+      companyId: input.companyId,
+      employeeId: { not: null },
+      startsAt: { gte: monday, lt: sundayEnd },
+    },
+    select: { employeeId: true, startsAt: true },
+  });
+
+  const busyKeys = new Set(
+    weekShifts.map((s) => {
+      const d = new Date(s.startsAt);
+      return `${s.employeeId}:${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }),
+  );
+
+  let assignedOpenCount = 0;
+  for (const shift of openShifts) {
+    const d = new Date(shift.startsAt);
+    const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const candidate = employees.find(
+      (e) =>
+        !busyKeys.has(`${e.id}:${dayKey}`) &&
+        (!shift.locationId || !e.locationId || e.locationId === shift.locationId),
+    );
+    if (candidate) {
+      await db.shift.update({
+        where: { id: shift.id },
+        data: { employeeId: candidate.id, status: "PUBLISHED" },
+      });
+      busyKeys.add(`${candidate.id}:${dayKey}`);
+      assignedOpenCount += 1;
+    }
+  }
+
+  return { ...generated, assignedOpenCount };
+}
+
+export async function updateShift(input: {
+  companyId: string;
+  shiftId: string;
+  employeeId?: string | null;
+  locationId?: string;
+  role?: string | null;
+  startsAt?: Date;
+  endsAt?: Date;
+  notes?: string | null;
+}) {
+  const existing = await db.shift.findFirst({
+    where: { id: input.shiftId, companyId: input.companyId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    throw new ApiError(404, "Shift not found.");
+  }
+
+  return db.shift.update({
+    where: { id: input.shiftId },
+    data: {
+      ...(input.employeeId !== undefined ? { employeeId: input.employeeId } : {}),
+      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+      ...(input.role !== undefined ? { role: input.role } : {}),
+      ...(input.startsAt !== undefined ? { startsAt: input.startsAt } : {}),
+      ...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes } : {}),
+    },
+  });
+}

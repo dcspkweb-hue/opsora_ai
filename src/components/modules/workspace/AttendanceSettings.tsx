@@ -131,6 +131,14 @@ export function AttendanceSettings({
         })),
     );
 
+    const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
+    const [policyName, setPolicyName] = useState("");
+    const [gracePeriodMinutes, setGracePeriodMinutes] = useState(15);
+    const [earlyDepartureGraceMinutes, setEarlyDepartureGraceMinutes] = useState(10);
+    const [assigningScheduleId, setAssigningScheduleId] = useState<string | null>(null);
+    const [companyEmployees, setCompanyEmployees] = useState<Array<{ id: string; fullName: string; jobTitle: string | null }>>([]);
+    const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+
     const loadData = useCallback(async () => {
         if (!canManage) {
             setLoading(false);
@@ -183,6 +191,128 @@ export function AttendanceSettings({
                 err instanceof Error
                     ? err.message
                     : "Unable to update attendance defaults.",
+            );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const openAssignModal = async (scheduleId: string) => {
+        setAssigningScheduleId(scheduleId);
+        setSelectedEmployeeIds([]);
+        setError("");
+        try {
+            const res = await request<{ employees: Array<{ id: string; fullName: string; jobTitle?: string | null }> }>("/api/v1/people");
+            setCompanyEmployees((res.employees ?? []).map((e) => ({ id: e.id, fullName: e.fullName, jobTitle: e.jobTitle ?? null })));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to load employees.");
+        }
+    };
+
+    const saveAssignedEmployees = async () => {
+        if (!assigningScheduleId || selectedEmployeeIds.length === 0) return;
+        setSaving(true);
+        setError("");
+        setSuccess("");
+        try {
+            const res = await request<{ assignedCount: number; generatedShiftsCount: number }>(
+                `/api/v1/settings/attendance/schedules/${assigningScheduleId}/assign`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({ employeeIds: selectedEmployeeIds }),
+                },
+            );
+            setSuccess(
+                `Assigned ${res.assignedCount} employee(s) and generated ${res.generatedShiftsCount} shift(s) for this week.`,
+            );
+            setAssigningScheduleId(null);
+            setSelectedEmployeeIds([]);
+            await loadData();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to assign employees.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const resetPolicyForm = () => {
+        setEditingPolicyId(null);
+        setPolicyName("");
+        setGracePeriodMinutes(15);
+        setEarlyDepartureGraceMinutes(10);
+    };
+
+    const editPolicy = (policy: AttendancePolicy) => {
+        setEditingPolicyId(policy.id);
+        setPolicyName(policy.name);
+        setGracePeriodMinutes(policy.gracePeriodMinutes);
+        setEarlyDepartureGraceMinutes(policy.earlyDepartureGraceMinutes);
+    };
+
+    const savePolicy = async () => {
+        setSaving(true);
+        setError("");
+        setSuccess("");
+
+        try {
+            const url = editingPolicyId
+                ? `/api/v1/settings/attendance/policies/${editingPolicyId}`
+                : "/api/v1/settings/attendance/policies";
+            const method = editingPolicyId ? "PATCH" : "POST";
+
+            await request(url, {
+                method,
+                body: JSON.stringify({
+                    name: policyName,
+                    gracePeriodMinutes: Number(gracePeriodMinutes) || 0,
+                    earlyDepartureGraceMinutes: Number(earlyDepartureGraceMinutes) || 0,
+                }),
+            });
+
+            setSuccess(
+                editingPolicyId
+                    ? "Attendance policy updated."
+                    : "Attendance policy created.",
+            );
+            resetPolicyForm();
+            await loadData();
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : "Unable to save attendance policy.",
+            );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const togglePolicyStatus = async (policy: AttendancePolicy) => {
+        setSaving(true);
+        setError("");
+        setSuccess("");
+
+        try {
+            await request(
+                `/api/v1/settings/attendance/policies/${policy.id}/status`,
+                {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                        isActive: !policy.isActive,
+                    }),
+                },
+            );
+            setSuccess(
+                policy.isActive
+                    ? "Attendance policy deactivated."
+                    : "Attendance policy activated.",
+            );
+            await loadData();
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : "Unable to update policy status.",
             );
         } finally {
             setSaving(false);
@@ -436,6 +566,62 @@ export function AttendanceSettings({
                         {saving ? "Saving..." : "Save company defaults"}
                     </button>
                 </div>
+                {assigningScheduleId && (
+                    <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/5 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <h5 className="text-sm font-semibold text-white">
+                                Assign employees to schedule
+                            </h5>
+                            <button
+                                type="button"
+                                className={buttonClass}
+                                onClick={() => setAssigningScheduleId(null)}
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p className="mt-1 text-xs text-white/55">
+                            Select employees to assign. If the schedule is active, their shifts for the current week will be generated automatically.
+                        </p>
+                        <div className="mt-3 grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                            {companyEmployees.map((emp) => {
+                                const checked = selectedEmployeeIds.includes(emp.id);
+                                return (
+                                    <label
+                                        key={emp.id}
+                                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/85"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() =>
+                                                setSelectedEmployeeIds((prev) =>
+                                                    checked
+                                                        ? prev.filter((id) => id !== emp.id)
+                                                        : [...prev, emp.id],
+                                                )
+                                            }
+                                        />
+                                        <span className="truncate font-medium">{emp.fullName}</span>
+                                        {emp.jobTitle && (
+                                            <span className="truncate text-white/45">· {emp.jobTitle}</span>
+                                        )}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-3 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                className={primaryButtonClass}
+                                disabled={saving || selectedEmployeeIds.length === 0}
+                                onClick={() => void saveAssignedEmployees()}
+                            >
+                                {saving ? "Assigning..." : `Assign (${selectedEmployeeIds.length})`}
+                            </button>
+                        </div>
+                    </div>
+                )}
             </section>
 
             <section className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
@@ -485,6 +671,13 @@ export function AttendanceSettings({
                             </div>
 
                             <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    className={buttonClass}
+                                    onClick={() => void openAssignModal(schedule.id)}
+                                >
+                                    Assign employees
+                                </button>
                                 <button
                                     type="button"
                                     className={buttonClass}
@@ -647,15 +840,244 @@ export function AttendanceSettings({
                         </button>
                     </div>
                 </div>
+                {assigningScheduleId && (
+                    <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/5 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <h5 className="text-sm font-semibold text-white">
+                                Assign employees to schedule
+                            </h5>
+                            <button
+                                type="button"
+                                className={buttonClass}
+                                onClick={() => setAssigningScheduleId(null)}
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p className="mt-1 text-xs text-white/55">
+                            Select employees to assign. If the schedule is active, their shifts for the current week will be generated automatically.
+                        </p>
+                        <div className="mt-3 grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                            {companyEmployees.map((emp) => {
+                                const checked = selectedEmployeeIds.includes(emp.id);
+                                return (
+                                    <label
+                                        key={emp.id}
+                                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/85"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() =>
+                                                setSelectedEmployeeIds((prev) =>
+                                                    checked
+                                                        ? prev.filter((id) => id !== emp.id)
+                                                        : [...prev, emp.id],
+                                                )
+                                            }
+                                        />
+                                        <span className="truncate font-medium">{emp.fullName}</span>
+                                        {emp.jobTitle && (
+                                            <span className="truncate text-white/45">· {emp.jobTitle}</span>
+                                        )}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-3 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                className={primaryButtonClass}
+                                disabled={saving || selectedEmployeeIds.length === 0}
+                                onClick={() => void saveAssignedEmployees()}
+                            >
+                                {saving ? "Assigning..." : `Assign (${selectedEmployeeIds.length})`}
+                            </button>
+                        </div>
+                    </div>
+                )}
             </section>
 
-            <section className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
-                <h4 className="font-semibold text-white">
-                    Attendance policies
-                </h4>
-                <p className="mt-1 text-sm text-white/45">
-                    {settings.attendancePolicies.length} policy/policies configured.
-                </p>
+            <section className="space-y-4 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div>
+                    <h4 className="font-semibold text-white">
+                        Attendance policies
+                    </h4>
+                    <p className="mt-1 text-sm text-white/45">
+                        Configure late arrival and early departure grace periods.
+                    </p>
+                </div>
+
+                {settings.attendancePolicies.length > 0 && (
+                    <div className="space-y-2">
+                        {settings.attendancePolicies.map((policy) => (
+                            <div
+                                key={policy.id}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5"
+                            >
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-medium text-white">
+                                            {policy.name}
+                                        </span>
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                                policy.isActive
+                                                    ? "bg-emerald-500/15 text-emerald-300"
+                                                    : "bg-white/10 text-white/50"
+                                            }`}
+                                        >
+                                            {policy.isActive ? "Active" : "Inactive"}
+                                        </span>
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-white/50">
+                                        Late grace: {policy.gracePeriodMinutes} min · Early departure grace: {policy.earlyDepartureGraceMinutes} min · {policy._count.employees} employee(s)
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        className={buttonClass}
+                                        disabled={saving}
+                                        onClick={() => editPolicy(policy)}
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={buttonClass}
+                                        disabled={saving}
+                                        onClick={() => void togglePolicyStatus(policy)}
+                                    >
+                                        {policy.isActive ? "Deactivate" : "Activate"}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                <div className="grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
+                    <div>
+                        <label className="mb-1 block text-xs text-white/60">
+                            Policy name
+                        </label>
+                        <input
+                            type="text"
+                            className={inputClass}
+                            placeholder="e.g. Standard Policy"
+                            value={policyName}
+                            onChange={(e) => setPolicyName(e.target.value)}
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs text-white/60">
+                            Late grace period (minutes)
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            max={180}
+                            className={inputClass}
+                            value={gracePeriodMinutes}
+                            onChange={(e) => setGracePeriodMinutes(Number(e.target.value))}
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs text-white/60">
+                            Early departure grace (minutes)
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            max={180}
+                            className={inputClass}
+                            value={earlyDepartureGraceMinutes}
+                            onChange={(e) => setEarlyDepartureGraceMinutes(Number(e.target.value))}
+                        />
+                    </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                    {editingPolicyId && (
+                        <button
+                            type="button"
+                            className={buttonClass}
+                            disabled={saving}
+                            onClick={resetPolicyForm}
+                        >
+                            Cancel
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className={primaryButtonClass}
+                        disabled={saving || policyName.trim().length < 2}
+                        onClick={() => void savePolicy()}
+                    >
+                        {saving
+                            ? "Saving..."
+                            : editingPolicyId
+                                ? "Update policy"
+                                : "Create policy"}
+                    </button>
+                </div>
+                {assigningScheduleId && (
+                    <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/5 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <h5 className="text-sm font-semibold text-white">
+                                Assign employees to schedule
+                            </h5>
+                            <button
+                                type="button"
+                                className={buttonClass}
+                                onClick={() => setAssigningScheduleId(null)}
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p className="mt-1 text-xs text-white/55">
+                            Select employees to assign. If the schedule is active, their shifts for the current week will be generated automatically.
+                        </p>
+                        <div className="mt-3 grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                            {companyEmployees.map((emp) => {
+                                const checked = selectedEmployeeIds.includes(emp.id);
+                                return (
+                                    <label
+                                        key={emp.id}
+                                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/85"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() =>
+                                                setSelectedEmployeeIds((prev) =>
+                                                    checked
+                                                        ? prev.filter((id) => id !== emp.id)
+                                                        : [...prev, emp.id],
+                                                )
+                                            }
+                                        />
+                                        <span className="truncate font-medium">{emp.fullName}</span>
+                                        {emp.jobTitle && (
+                                            <span className="truncate text-white/45">· {emp.jobTitle}</span>
+                                        )}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-3 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                className={primaryButtonClass}
+                                disabled={saving || selectedEmployeeIds.length === 0}
+                                onClick={() => void saveAssignedEmployees()}
+                            >
+                                {saving ? "Assigning..." : `Assign (${selectedEmployeeIds.length})`}
+                            </button>
+                        </div>
+                    </div>
+                )}
             </section>
 
             <div className="flex justify-end">

@@ -21,9 +21,11 @@ export type Person = {
   /** Photo the employee uploaded from "My profile" (null when they have none or no account). */
   avatarUrl?: string | null;
   documents: {
+    id?: string;
     name: string;
     status: "ok" | "expiring" | "missing";
     note?: string;
+    fileUrl?: string;
   }[];
 };
 export type LeaveType = "Annual" | "Sick" | "Casual" | "Unpaid";

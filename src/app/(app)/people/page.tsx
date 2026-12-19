@@ -71,7 +71,7 @@ export default async function PeoplePage() {
       ).map((scope) => scope.locationId)
       : [];
 
-  const [employees, locations, departments, leaveRequests] =
+  const [employees, locations, departments, leaveRequests, employeeDocuments] =
     await Promise.all([
       listEmployees(
         session.companyId,
@@ -120,7 +120,25 @@ export default async function PeoplePage() {
         session.userId,
         session.employeeId ?? undefined,
       ),
+      db.employeeDocument.findMany({
+        where: { companyId: session.companyId },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, employeeId: true, kind: true, fileUrl: true },
+      }),
     ]);
+
+  const docsByEmployee = new Map<string, Person["documents"]>();
+  for (const doc of employeeDocuments) {
+    const list = docsByEmployee.get(doc.employeeId) ?? [];
+    list.push({
+      id: doc.id,
+      name: doc.kind,
+      status: doc.fileUrl ? "ok" : "missing",
+      note: doc.fileUrl ? "Uploaded" : "Requested",
+      fileUrl: doc.fileUrl || undefined,
+    });
+    docsByEmployee.set(doc.employeeId, list);
+  }
 
   const people: Person[] = employees.map((employee) => ({
     id: employee.id,
@@ -148,7 +166,7 @@ export default async function PeoplePage() {
     leaveLeft: null,
     attendance: null,
     rating: null,
-    documents: [],
+    documents: docsByEmployee.get(employee.id) ?? [],
     avatarUrl: employee.user?.avatarUrl ?? null,
   }));
 

@@ -4,6 +4,7 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
+import { generateShiftsForWeek } from "@/modules/shifts/service";
 
 const timeSchema = z.string().regex(
     /^([01]\d|2[0-3]):[0-5]\d$/,
@@ -419,7 +420,7 @@ export async function updateWorkScheduleStatus(
     scheduleId: string,
     isActive: boolean,
 ) {
-    return db.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
         const existing = await tx.workSchedule.findFirst({
             where: {
                 id: scheduleId,
@@ -753,4 +754,55 @@ export async function updateEmployeeAttendanceSettings(
 
         return updated;
     });
+}
+
+export async function assignEmployeesToWorkSchedule(
+    companyId: string,
+    actorUserId: string,
+    scheduleId: string,
+    employeeIds: string[],
+) {
+    const schedule = await db.workSchedule.findFirst({
+        where: { id: scheduleId, companyId },
+        select: { id: true, name: true, isActive: true },
+    });
+
+    if (!schedule) {
+        throw new ApiError(404, "Work schedule not found");
+    }
+
+    await db.$transaction(async (tx) => {
+        await tx.employee.updateMany({
+            where: {
+                companyId,
+                id: { in: employeeIds },
+            },
+            data: { workScheduleId: scheduleId },
+        });
+
+        await tx.auditLog.create({
+            data: {
+                companyId,
+                userId: actorUserId,
+                action: "company.work_schedule.assign_employees",
+                entity: "WorkSchedule",
+                entityId: scheduleId,
+                after: { employeeIds },
+            },
+        });
+    });
+
+    let generated = { createdCount: 0, employeeCount: employeeIds.length };
+    if (schedule.isActive && employeeIds.length > 0) {
+        generated = await generateShiftsForWeek({
+            companyId,
+            employeeIds,
+        });
+    }
+
+    return {
+        scheduleId,
+        assignedCount: employeeIds.length,
+        generatedShiftsCount: generated.createdCount,
+    };
 }
