@@ -35,12 +35,15 @@ export const PATCH = route<{ id: string; docId: string }>(
     const buffer = Buffer.from(await file.arrayBuffer());
     const cloudinary = getCloudinary();
 
+    const resourceType = file.type.startsWith("image/") ? "image" : "raw";
+
     const uploadResult = await new Promise<{ secure_url: string }>(
       (resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
           {
             folder: `opsora/documents/${session.companyId}/${params.id}`,
-            resource_type: "auto",
+            resource_type: resourceType,
+            access_mode: "public",
             public_id: `${params.docId}-${Date.now()}`,
           },
           (error, result) => {
