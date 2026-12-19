@@ -796,21 +796,24 @@ export async function clockInEmployee(
     );
   }
 
-  // Attach the currently active assigned shift, if one exists.
-  const activeShift = await db.shift.findFirst({
+  // Attach the best matching assigned shift (supports early arrivals up to 4h, late arrivals, and overnight shifts).
+  const earlyWindowEnd = new Date(now.getTime() + 4 * 60 * 60_000);
+  const candidateShifts = await db.shift.findMany({
     where: {
       companyId,
       employeeId,
       status: { not: "CANCELLED" },
-      startsAt: { lte: now },
+      startsAt: { lte: earlyWindowEnd },
       endsAt: { gt: now },
     },
-    orderBy: { startsAt: "desc" },
+    orderBy: { startsAt: "asc" },
     select: {
       id: true,
       startsAt: true,
+      endsAt: true,
     },
   });
+  const activeShift = selectMatchingShift(candidateShifts, now);
 
   // Five-minute grace period.
   const timezone = employee.company.timezone || "Asia/Karachi";
@@ -1239,7 +1242,7 @@ export async function generateShiftsForWeek(input: {
     startsAt: Date;
     endsAt: Date;
     status: "PUBLISHED";
-    notes: string | null;
+    breakMinutes: number;
   }> = [];
 
   for (const emp of employees) {
@@ -1273,7 +1276,7 @@ export async function generateShiftsForWeek(input: {
         startsAt,
         endsAt,
         status: "PUBLISHED",
-        notes: day.breakMinutes > 0 ? `Break: ${day.breakMinutes} min` : null,
+        breakMinutes: Math.max(0, Math.min(240, day.breakMinutes ?? 0)),
       });
       existingKeys.add(key);
     }
@@ -1364,32 +1367,127 @@ export async function autoScheduleWeek(input: {
 
 export async function updateShift(input: {
   companyId: string;
+  actorUserId: string;
+  actorRole: "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE";
   shiftId: string;
   employeeId?: string | null;
   locationId?: string;
   role?: string | null;
   startsAt?: Date;
   endsAt?: Date;
+  breakMinutes?: number | null;
+  status?: "SCHEDULED" | "PUBLISHED" | "CANCELLED";
   notes?: string | null;
 }) {
   const existing = await db.shift.findFirst({
     where: { id: input.shiftId, companyId: input.companyId },
-    select: { id: true },
+    select: {
+      id: true,
+      employeeId: true,
+      locationId: true,
+      role: true,
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      notes: true,
+    },
   });
 
   if (!existing) {
     throw new ApiError(404, "Shift not found.");
   }
 
-  return db.shift.update({
-    where: { id: input.shiftId },
-    data: {
-      ...(input.employeeId !== undefined ? { employeeId: input.employeeId } : {}),
-      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
-      ...(input.role !== undefined ? { role: input.role } : {}),
-      ...(input.startsAt !== undefined ? { startsAt: input.startsAt } : {}),
-      ...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
-      ...(input.notes !== undefined ? { notes: input.notes } : {}),
-    },
+  if (input.actorRole === "MANAGER") {
+    const scopes = await db.managerScope.findMany({
+      where: { userId: input.actorUserId, location: { companyId: input.companyId } },
+      select: { locationId: true },
+    });
+    const allowed = new Set(scopes.map((s) => s.locationId));
+    if (
+      !allowed.has(existing.locationId) ||
+      (input.locationId && !allowed.has(input.locationId))
+    ) {
+      throw new ApiError(403, "Managers can only edit shifts in their assigned branches.");
+    }
+  }
+
+  const nextStartsAt = input.startsAt ?? existing.startsAt;
+  const nextEndsAt = input.endsAt ?? existing.endsAt;
+  if (nextEndsAt <= nextStartsAt) {
+    throw new ApiError(400, "Shift end time must be after start time.");
+  }
+
+  if (
+    input.breakMinutes !== undefined &&
+    input.breakMinutes !== null &&
+    (input.breakMinutes < 0 || input.breakMinutes > 240)
+  ) {
+    throw new ApiError(400, "Break duration must be between 0 and 240 minutes.");
+  }
+
+  return db.$transaction(async (tx) => {
+    const updated = await tx.shift.update({
+      where: { id: input.shiftId },
+      data: {
+        ...(input.employeeId !== undefined ? { employeeId: input.employeeId } : {}),
+        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+        ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(input.startsAt !== undefined ? { startsAt: input.startsAt } : {}),
+        ...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
+        ...(input.breakMinutes !== undefined && input.breakMinutes !== null
+          ? { breakMinutes: input.breakMinutes }
+          : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        companyId: input.companyId,
+        userId: input.actorUserId,
+        action: "shift.update",
+        entity: "Shift",
+        entityId: existing.id,
+        before: {
+          employeeId: existing.employeeId,
+          locationId: existing.locationId,
+          startsAt: existing.startsAt.toISOString(),
+          endsAt: existing.endsAt.toISOString(),
+          status: existing.status,
+        },
+        after: {
+          employeeId: updated.employeeId,
+          locationId: updated.locationId,
+          startsAt: updated.startsAt.toISOString(),
+          endsAt: updated.endsAt.toISOString(),
+          status: updated.status,
+        },
+      },
+    });
+
+    return updated;
   });
 }
+
+export function selectMatchingShift<
+  T extends { id: string; startsAt: Date; endsAt: Date },
+>(shifts: T[], now: Date): T | null {
+  const nowMs = now.getTime();
+  const earlyWindowMs = 4 * 60 * 60_000;
+  const eligible = shifts.filter(
+    (s) => s.startsAt.getTime() - earlyWindowMs <= nowMs && s.endsAt.getTime() > nowMs,
+  );
+  if (eligible.length === 0) return null;
+
+  const inProgress = eligible.filter(
+    (s) => s.startsAt.getTime() <= nowMs && s.endsAt.getTime() > nowMs,
+  );
+  const pool = inProgress.length > 0 ? inProgress : eligible;
+  return pool.reduce((best, cur) =>
+    Math.abs(cur.startsAt.getTime() - nowMs) < Math.abs(best.startsAt.getTime() - nowMs)
+      ? cur
+      : best,
+  );
+}
+

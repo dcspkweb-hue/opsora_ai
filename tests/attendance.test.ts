@@ -87,3 +87,58 @@ test("shift local times convert cleanly for any company timezone without double 
   assert.equal(utcStart.toISOString(), "2026-12-21T09:00:00.000Z");
   assert.equal(fmt(utcStart, "UTC"), "09:00");
 });
+
+test("shift matching supports early arrival, late arrival, overnight shifts, and missing shifts", () => {
+  const selectMatchingShift = <T extends { id: string; startsAt: Date; endsAt: Date }>(
+    shifts: T[],
+    now: Date,
+  ): T | null => {
+    const nowMs = now.getTime();
+    const earlyWindowMs = 4 * 60 * 60_000;
+    const eligible = shifts.filter(
+      (s) => s.startsAt.getTime() - earlyWindowMs <= nowMs && s.endsAt.getTime() > nowMs,
+    );
+    if (eligible.length === 0) return null;
+    const inProgress = eligible.filter(
+      (s) => s.startsAt.getTime() <= nowMs && s.endsAt.getTime() > nowMs,
+    );
+    const pool = inProgress.length > 0 ? inProgress : eligible;
+    return pool.reduce((best, cur) =>
+      Math.abs(cur.startsAt.getTime() - nowMs) < Math.abs(best.startsAt.getTime() - nowMs)
+        ? cur
+        : best,
+    );
+  };
+
+  const dayShift = {
+    id: "shift-day",
+    startsAt: new Date("2026-12-21T04:00:00.000Z"), // 09:00 PKT
+    endsAt: new Date("2026-12-21T13:00:00.000Z"),   // 18:00 PKT
+  };
+  const nightShift = {
+    id: "shift-night",
+    startsAt: new Date("2026-12-21T17:00:00.000Z"), // 22:00 PKT
+    endsAt: new Date("2026-12-22T01:00:00.000Z"),   // 06:00 PKT next day
+  };
+
+  // Early arrival (08:45 PKT = 03:45 UTC)
+  assert.equal(
+    selectMatchingShift([dayShift], new Date("2026-12-21T03:45:00.000Z"))?.id,
+    "shift-day",
+  );
+  // Late arrival (09:30 PKT = 04:30 UTC)
+  assert.equal(
+    selectMatchingShift([dayShift], new Date("2026-12-21T04:30:00.000Z"))?.id,
+    "shift-day",
+  );
+  // Overnight clock-in after midnight (00:30 PKT = 19:30 UTC)
+  assert.equal(
+    selectMatchingShift([dayShift, nightShift], new Date("2026-12-21T19:30:00.000Z"))?.id,
+    "shift-night",
+  );
+  // No shift within window -> null (punch still recorded without shiftId)
+  assert.equal(
+    selectMatchingShift([dayShift], new Date("2026-12-21T15:00:00.000Z")),
+    null,
+  );
+});

@@ -538,6 +538,7 @@ model Shift {
   startsAt             DateTime
   endsAt               DateTime
   status               ShiftStatus           @default(PUBLISHED)
+  breakMinutes         Int                   @default(0)
   notes                String?
   attendance           Attendance[]
   createdAt            DateTime              @default(now())
