@@ -1331,7 +1331,7 @@ export function BiometricSettings({
             </div>
             {reprocessingPunch && typeof document !== "undefined" && createPortal(
                 <div
-                    className="fixed inset-0 z-[100] flex items-center justify-center bg-white p-4 backdrop-blur-[2px]"
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
                     onClick={() => {
                         if (!reprocessing) setReprocessingPunch(null);
                     }}
@@ -1342,7 +1342,7 @@ export function BiometricSettings({
                         aria-modal="true"
                         aria-labelledby="reprocess-punch-title"
                         tabIndex={-1}
-                        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl outline-none"
+                        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 !bg-white p-6 !text-gray-900 shadow-2xl outline-none"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <h4 id="reprocess-punch-title" className="text-base font-semibold text-slate-900">
@@ -1351,7 +1351,7 @@ export function BiometricSettings({
                         <p className="mt-1 text-xs text-slate-600">
                             This will re-run the canonical attendance processor using the original punch timestamp.
                         </p>
-                        <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                        <div className="mt-4 space-y-2 rounded-xl border border-gray-200 !bg-white p-3.5 text-xs">
                             <p className="text-slate-900">
                                 <span className="font-medium text-slate-500">Employee:</span>{" "}
                                 {reprocessingPunch.employee
