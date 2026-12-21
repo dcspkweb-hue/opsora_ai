@@ -3,7 +3,7 @@
 
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Stat } from "@/components/ui/kit";
-import type { AttendanceRecordsData } from "@/modules/attendance/types";
+import type { AttendanceRecord, AttendanceRecordsData } from "@/modules/attendance/types";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ATTENDANCE_CHANGED_EVENT } from "./LiveAttendance";
@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Filter, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
-import { Field, Input, Select, Tabs, useToast } from "@/components/ui/kit";
+import { Field, Input, Modal, Select, Tabs, useToast } from "@/components/ui/kit";
 
 type AttendanceEmployee = {
     id: string;
@@ -108,6 +108,45 @@ export function AttendanceView({
     const [to, setTo] = useState("");
     const [employeeId, setEmployeeId] = useState("");
     const [source, setSource] = useState("");
+    const [correctingRecord, setCorrectingRecord] = useState<AttendanceRecord | null>(null);
+    const [correctClockOut, setCorrectClockOut] = useState("");
+    const [correctReason, setCorrectReason] = useState("");
+    const [correcting, setCorrecting] = useState(false);
+
+    const toZonedDatetimeLocal = (date: Date) => {
+        const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: timezone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        }).formatToParts(date);
+        const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+        const hh = get("hour") === "24" ? "00" : get("hour");
+        return `${get("year")}-${get("month")}-${get("day")}T${hh}:${get("minute")}`;
+    };
+
+    const fromZonedDatetimeLocal = (value: string): Date | null => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+        if (!match) return null;
+        const [, y, m, d, hh, mm] = match;
+        const target = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), 0, 0);
+        let guess = target;
+        for (let i = 0; i < 3; i++) {
+            const localStr = toZonedDatetimeLocal(new Date(guess));
+            const lm = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(localStr);
+            if (!lm) break;
+            const localUtc = Date.UTC(Number(lm[1]), Number(lm[2]) - 1, Number(lm[3]), Number(lm[4]), Number(lm[5]), 0, 0);
+            guess += target - localUtc;
+        }
+        const result = new Date(guess);
+        if (Number.isNaN(result.getTime()) || toZonedDatetimeLocal(result) !== value) {
+            return null;
+        }
+        return result;
+    };
 
     const [recordsData, setRecordsData] = useState(data);
     // null = showing the server's default (this week); otherwise the last query the user ran.
@@ -525,6 +564,9 @@ export function AttendanceView({
                                     <th className="px-5 py-3 font-medium">Shift</th>
                                     <th className="px-5 py-3 font-medium">Source</th>
                                     <th className="px-5 py-3 font-medium">Status</th>
+                                    {canSeeTeam && (
+                                        <th className="px-5 py-3 font-medium">Actions</th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -554,16 +596,42 @@ export function AttendanceView({
                                             {record.source}
                                         </td>
                                         <td className="px-5 py-4">
-                                            {record.minutesLate > 0 ? (
-                                                <span className="text-amber-500">
-                                                    Late · {record.minutesLate} min
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="text-xs font-medium text-[var(--text-primary)]">
+                                                    {record.status === "OPEN"
+                                                        ? "Open"
+                                                        : record.status === "MISSING_CHECKOUT"
+                                                            ? "Missing checkout"
+                                                            : "Completed"}
                                                 </span>
-                                            ) : (
-                                                <span className="text-emerald-500">
-                                                    On time
-                                                </span>
-                                            )}
+                                                {record.minutesLate > 0 ? (
+                                                    <span className="text-xs text-amber-500">
+                                                        Late · {record.minutesLate} min
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-emerald-500">
+                                                        On time
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
+                                        {canSeeTeam && (
+                                            <td className="px-5 py-4">
+                                                {(record.status === "OPEN" || record.status === "MISSING_CHECKOUT") && !record.clockOut && (
+                                                    <Button
+                                                        type="button"
+                                                        className="px-3 py-1.5 text-xs"
+                                                        onClick={() => {
+                                                            setCorrectingRecord(record);
+                                                            setCorrectClockOut(toZonedDatetimeLocal(new Date()));
+                                                            setCorrectReason("");
+                                                        }}
+                                                    >
+                                                        Correct checkout
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -795,6 +863,131 @@ export function AttendanceView({
                     </GlassCard>
                 </div>
             )}
+
+            <Modal
+                open={!!correctingRecord}
+                onClose={() => {
+                    if (!correcting) setCorrectingRecord(null);
+                }}
+                title="Correct checkout"
+            >
+                {correctingRecord && (
+                    <form
+                        className="space-y-4"
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            const parsedClockOut = fromZonedDatetimeLocal(correctClockOut);
+                            if (!parsedClockOut) {
+                                toast("Please enter a valid checkout date and time.");
+                                return;
+                            }
+                            if (parsedClockOut <= new Date(correctingRecord.clockIn)) {
+                                toast("Checkout time must be after the original clock-in time.");
+                                return;
+                            }
+                            if (correctReason.trim().length < 3) {
+                                toast("Please provide a correction reason (at least 3 characters).");
+                                return;
+                            }
+
+                            setCorrecting(true);
+                            try {
+                                const res = await fetch(
+                                    `/api/v1/attendance/${encodeURIComponent(correctingRecord.id)}/correct`,
+                                    {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                            clockOut: parsedClockOut.toISOString(),
+                                            reason: correctReason.trim(),
+                                        }),
+                                    },
+                                );
+                                const body = await res.json();
+                                if (!res.ok) {
+                                    throw new Error(body?.error ?? "Unable to save checkout correction.");
+                                }
+                                let refreshFailed = false;
+                                try {
+                                    const currentParams = new URLSearchParams(query ?? initialQuery);
+                                    currentParams.set("page", String(recordsData.pagination.page));
+                                    const refreshRes = await fetch(`/api/v1/attendance?${currentParams.toString()}`, {
+                                        cache: "no-store",
+                                    });
+                                    if (!refreshRes.ok) {
+                                        refreshFailed = true;
+                                    } else {
+                                        const refreshed = await refreshRes.json();
+                                        setRecordsData(refreshed);
+                                    }
+                                    await loadExceptions();
+                                } catch {
+                                    refreshFailed = true;
+                                }
+                                window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));
+                                router.refresh();
+                                setCorrectingRecord(null);
+                                toast(
+                                    refreshFailed
+                                        ? "Checkout corrected, but failed to refresh the list. Please reload."
+                                        : "Checkout corrected",
+                                );
+                            } catch (err) {
+                                toast(
+                                    err instanceof Error
+                                        ? err.message
+                                        : "Unable to save checkout correction.",
+                                );
+                            } finally {
+                                setCorrecting(false);
+                            }
+                        }}
+                    >
+                        <div className="space-y-1 text-sm">
+                            <p className="font-medium text-[var(--text-primary)]">
+                                {correctingRecord.employeeName}
+                            </p>
+                            <p className="text-xs text-[var(--text-muted)]">
+                                Original clock-in: {formatTime(correctingRecord.clockIn)} ({timezone})
+                            </p>
+                        </div>
+
+                        <Field label={`Checkout date & time (${timezone})`}>
+                            <Input
+                                type="datetime-local"
+                                required
+                                value={correctClockOut}
+                                onChange={(e) => setCorrectClockOut(e.target.value)}
+                            />
+                        </Field>
+
+                        <Field label="Correction reason">
+                            <textarea
+                                rows={3}
+                                required
+                                minLength={3}
+                                placeholder="e.g. Employee forgot to clock out"
+                                value={correctReason}
+                                onChange={(e) => setCorrectReason(e.target.value)}
+                                className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-amber-400 focus:outline-none"
+                            />
+                        </Field>
+
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                disabled={correcting}
+                                onClick={() => setCorrectingRecord(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="gold" disabled={correcting}>
+                                {correcting ? "Saving..." : "Save correction"}
+                            </Button>
+                        </div>
+                    </form>
+                )}
+            </Modal>
         </div>
     );
 }

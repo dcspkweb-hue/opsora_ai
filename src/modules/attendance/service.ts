@@ -104,6 +104,7 @@ export async function getAttendanceRecords(
             branchId: record.employee.location?.id ?? null,
             clockIn: record.clockIn,
             clockOut: record.clockOut,
+            status: record.status,
             minutesLate: record.minutesLate,
             source: record.source,
             shift: record.shift,

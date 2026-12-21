@@ -7,6 +7,7 @@ export type AttendanceRecord = {
     branchId: string | null;
     clockIn: Date;
     clockOut: Date | null;
+    status: "OPEN" | "COMPLETED" | "MISSING_CHECKOUT";
     minutesLate: number;
     source: string;
     shift: {
