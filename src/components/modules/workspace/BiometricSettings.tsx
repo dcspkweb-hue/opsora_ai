@@ -1342,32 +1342,44 @@ export function BiometricSettings({
                         aria-modal="true"
                         aria-labelledby="reprocess-punch-title"
                         tabIndex={-1}
-                        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 !bg-white p-6 !text-gray-900 shadow-2xl outline-none"
+                        style={{
+                            backgroundColor: "#ffffff",
+                            color: "#111827",
+                            colorScheme: "light",
+                        }}
+                        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 p-6 shadow-2xl outline-none"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <h4 id="reprocess-punch-title" className="text-base font-semibold text-slate-900">
+                        <h4
+                            id="reprocess-punch-title"
+                            className="text-base font-semibold"
+                            style={{ color: "#111827" }}
+                        >
                             Reprocess ignored biometric punch
                         </h4>
-                        <p className="mt-1 text-xs text-slate-600">
+                        <p className="mt-1 text-xs" style={{ color: "#4b5563" }}>
                             This will re-run the canonical attendance processor using the original punch timestamp.
                         </p>
-                        <div className="mt-4 space-y-2 rounded-xl border border-gray-200 !bg-white p-3.5 text-xs">
-                            <p className="text-slate-900">
-                                <span className="font-medium text-slate-500">Employee:</span>{" "}
+                        <div
+                            className="mt-4 space-y-2 rounded-xl border border-gray-200 p-3.5 text-xs"
+                            style={{ backgroundColor: "#ffffff", color: "#111827" }}
+                        >
+                            <p style={{ color: "#111827" }}>
+                                <span className="font-medium" style={{ color: "#6b7280" }}>Employee:</span>{" "}
                                 {reprocessingPunch.employee
                                     ? `${reprocessingPunch.employee.firstName} ${reprocessingPunch.employee.lastName}`.trim()
                                     : "Unmapped"}
                             </p>
-                            <p className="text-slate-900">
-                                <span className="font-medium text-slate-500">Device PIN:</span>{" "}
+                            <p style={{ color: "#111827" }}>
+                                <span className="font-medium" style={{ color: "#6b7280" }}>Device PIN:</span>{" "}
                                 {reprocessingPunch.pin}
                             </p>
-                            <p className="text-slate-900">
-                                <span className="font-medium text-slate-500">Original punch time:</span>{" "}
+                            <p style={{ color: "#111827" }}>
+                                <span className="font-medium" style={{ color: "#6b7280" }}>Original punch time:</span>{" "}
                                 {new Date(reprocessingPunch.occurredAt).toLocaleString()}
                             </p>
-                            <p className="text-slate-900">
-                                <span className="font-medium text-slate-500">Ignored reason:</span>{" "}
+                            <p style={{ color: "#111827" }}>
+                                <span className="font-medium" style={{ color: "#6b7280" }}>Ignored reason:</span>{" "}
                                 {reprocessingPunch.errorMessage}
                             </p>
                         </div>
