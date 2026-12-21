@@ -18,10 +18,12 @@ export function DailyAttendance({
   initial,
   employees,
   canSeeTeam,
+  onCorrectCheckout,
 }: {
   initial: AttendanceDayData;
   employees: Employee[];
   canSeeTeam: boolean;
+  onCorrectCheckout?: (record: AttendanceDayRecord) => void;
 }) {
   const [data, setData] = useState(initial);
   const [date, setDate] = useState(initial.date);
@@ -228,6 +230,9 @@ export function DailyAttendance({
                     <th className="px-5 py-3 font-medium">Shift</th>
                     <th className="px-5 py-3 font-medium">Source</th>
                     <th className="px-5 py-3 font-medium">Status</th>
+                    {canSeeTeam && onCorrectCheckout && (
+                      <th className="px-5 py-3 font-medium">Actions</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -246,6 +251,19 @@ export function DailyAttendance({
                       </td>
                       <td className="px-5 py-3.5"><SourceLabel source={record.source} /></td>
                       <td className="px-5 py-3.5"><State record={record} /></td>
+                      {canSeeTeam && onCorrectCheckout && (
+                        <td className="px-5 py-3.5">
+                          {(record.state === "open" || record.state === "missing-clock-out") && !record.clockOut && (
+                            <button
+                              type="button"
+                              onClick={() => onCorrectCheckout(record)}
+                              className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15"
+                            >
+                              Correct checkout
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -262,6 +280,17 @@ export function DailyAttendance({
                     </div>
                     <State record={record} />
                   </div>
+                  {canSeeTeam && onCorrectCheckout && (record.state === "open" || record.state === "missing-clock-out") && !record.clockOut && (
+                    <div className="mt-2">
+                      <button
+                        type="button"
+                        onClick={() => onCorrectCheckout(record)}
+                        className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15"
+                      >
+                        Correct checkout
+                      </button>
+                    </div>
+                  )}
                   <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                     <div><div className="text-white/55">In</div><div className="font-semibold tabular-nums">{time(record.clockIn)}</div></div>
                     <div><div className="text-white/55">Out</div><div className="font-semibold tabular-nums">{time(record.clockOut)}</div></div>

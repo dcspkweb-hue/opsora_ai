@@ -406,7 +406,36 @@ export function AttendanceView({
             />
 
             {activeTab === "daily" && (
-                <DailyAttendance initial={day} employees={employees} canSeeTeam={canSeeTeam} />
+                <DailyAttendance
+                    initial={day}
+                    employees={employees}
+                    canSeeTeam={canSeeTeam}
+                    onCorrectCheckout={(rec) => {
+                        setCorrectingRecord({
+                            id: rec.id,
+                            employeeId: rec.employeeId,
+                            employeeName: rec.employeeName,
+                            branch: rec.branch,
+                            branchId: null,
+                            clockIn: new Date(rec.clockIn),
+                            clockOut: null,
+                            status: rec.state === "missing-clock-out" ? "MISSING_CHECKOUT" : "OPEN",
+                            minutesLate: rec.minutesLate,
+                            source: rec.source,
+                            shift: rec.shift
+                                ? {
+                                    id: "",
+                                    startsAt: new Date(rec.shift.startsAt),
+                                    endsAt: new Date(rec.shift.endsAt),
+                                    status: "PUBLISHED",
+                                }
+                                : null,
+                            exceptionCount: rec.exceptionCount,
+                        });
+                        setCorrectClockOut(toZonedDatetimeLocal(new Date()));
+                        setCorrectReason("");
+                    }}
+                />
             )}
 
             {activeTab === "records" && (
