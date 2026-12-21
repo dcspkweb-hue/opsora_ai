@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isRecoverableIgnoredPunch } from "@/modules/integrations/biometric/eligibility";
 import { useConfirm } from "@/components/ui/kit";
 
@@ -438,6 +439,82 @@ export function BiometricSettings({
     const [reprocessingPunch, setReprocessingPunch] = useState<Punch | null>(null);
     const [reprocessing, setReprocessing] = useState(false);
 
+    const reprocessTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const reprocessDialogRef = useRef<HTMLDivElement | null>(null);
+    const reprocessCancelRef = useRef<HTMLButtonElement | null>(null);
+
+    useEffect(() => {
+        if (!reprocessingPunch) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !reprocessing) {
+                setReprocessingPunch(null);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [reprocessingPunch, reprocessing]);
+
+    useEffect(() => {
+        if (!reprocessingPunch) return;
+
+        // Move keyboard focus into the dialog.
+        reprocessCancelRef.current?.focus();
+
+        const handleTab = (event: KeyboardEvent) => {
+            if (event.key !== "Tab") return;
+
+            const dialog = reprocessDialogRef.current;
+            if (!dialog) return;
+
+            const focusableElements = Array.from(
+                dialog.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                ),
+            ).filter((element) => !element.hasAttribute("hidden"));
+
+            if (focusableElements.length === 0) {
+                event.preventDefault();
+                dialog.focus();
+                return;
+            }
+
+            const first = focusableElements[0];
+            const last = focusableElements[focusableElements.length - 1];
+
+            if (
+                event.shiftKey &&
+                (document.activeElement === first ||
+                    !dialog.contains(document.activeElement))
+            ) {
+                event.preventDefault();
+                last.focus();
+            } else if (
+                !event.shiftKey &&
+                (document.activeElement === last ||
+                    !dialog.contains(document.activeElement))
+            ) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+
+        document.addEventListener("keydown", handleTab);
+
+        return () => {
+            document.removeEventListener("keydown", handleTab);
+
+            // Return focus to the button that opened the dialog.
+            if (reprocessTriggerRef.current?.isConnected) {
+                reprocessTriggerRef.current.focus();
+            }
+        };
+    }, [reprocessingPunch]);
+
     const confirmReprocessPunch = async () => {
         if (!reprocessingPunch || reprocessing) return;
         setReprocessing(true);
@@ -448,11 +525,14 @@ export function BiometricSettings({
                 method: "POST",
             });
             setReprocessingPunch(null);
+
             try {
-                await loadPunches();
+                await Promise.all([loadData(), loadPunches()]);
                 setSuccess("Ignored biometric punch reprocessed and attendance recorded.");
             } catch {
-                setSuccess("Punch reprocessed, but failed to refresh punch history. Please reload.");
+                setSuccess(
+                    "Punch reprocessed, but the page could not refresh all biometric data. Please reload.",
+                );
             }
         } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to reprocess biometric punch.");
@@ -1199,7 +1279,10 @@ export function BiometricSettings({
                                                         type="button"
                                                         disabled={saving || reprocessing}
                                                         className={buttonClass}
-                                                        onClick={() => setReprocessingPunch(punch)}
+                                                        onClick={(event) => {
+                                                            reprocessTriggerRef.current = event.currentTarget;
+                                                            setReprocessingPunch(punch);
+                                                        }}
                                                     >
                                                         Reprocess
                                                     </button>
@@ -1246,40 +1329,71 @@ export function BiometricSettings({
                     Refresh biometric data
                 </button>
             </div>
-        {reprocessingPunch && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-                <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0f172a] p-5 text-white shadow-xl">
-                    <h4 className="text-base font-semibold">Reprocess ignored biometric punch</h4>
-                    <p className="mt-1 text-xs text-white/65">
-                        This will re-run the canonical attendance processor using the original punch timestamp.
-                    </p>
-                    <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-white/5 p-3 text-xs">
-                        <p><span className="text-white/55">Employee:</span> {reprocessingPunch.employee ? `${reprocessingPunch.employee.firstName} ${reprocessingPunch.employee.lastName}`.trim() : "Unmapped"}</p>
-                        <p><span className="text-white/55">Device PIN:</span> {reprocessingPunch.pin}</p>
-                        <p><span className="text-white/55">Original punch time:</span> {new Date(reprocessingPunch.occurredAt).toLocaleString()}</p>
-                        <p><span className="text-white/55">Ignored reason:</span> {reprocessingPunch.errorMessage}</p>
+            {reprocessingPunch && typeof document !== "undefined" && createPortal(
+                <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (!reprocessing) setReprocessingPunch(null);
+                    }}
+                >
+                    <div
+                        ref={reprocessDialogRef}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="reprocess-punch-title"
+                        tabIndex={-1}
+                        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl outline-none"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h4 id="reprocess-punch-title" className="text-base font-semibold text-slate-900">
+                            Reprocess ignored biometric punch
+                        </h4>
+                        <p className="mt-1 text-xs text-slate-600">
+                            This will re-run the canonical attendance processor using the original punch timestamp.
+                        </p>
+                        <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                            <p className="text-slate-900">
+                                <span className="font-medium text-slate-500">Employee:</span>{" "}
+                                {reprocessingPunch.employee
+                                    ? `${reprocessingPunch.employee.firstName} ${reprocessingPunch.employee.lastName}`.trim()
+                                    : "Unmapped"}
+                            </p>
+                            <p className="text-slate-900">
+                                <span className="font-medium text-slate-500">Device PIN:</span>{" "}
+                                {reprocessingPunch.pin}
+                            </p>
+                            <p className="text-slate-900">
+                                <span className="font-medium text-slate-500">Original punch time:</span>{" "}
+                                {new Date(reprocessingPunch.occurredAt).toLocaleString()}
+                            </p>
+                            <p className="text-slate-900">
+                                <span className="font-medium text-slate-500">Ignored reason:</span>{" "}
+                                {reprocessingPunch.errorMessage}
+                            </p>
+                        </div>
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                ref={reprocessCancelRef}
+                                type="button"
+                                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                                disabled={reprocessing}
+                                onClick={() => setReprocessingPunch(null)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-orange-600 disabled:opacity-50"
+                                disabled={reprocessing}
+                                onClick={() => void confirmReprocessPunch()}
+                            >
+                                {reprocessing ? "Reprocessing..." : "Confirm reprocess"}
+                            </button>
+                        </div>
                     </div>
-                    <div className="mt-4 flex justify-end gap-2">
-                        <button
-                            type="button"
-                            className={buttonClass}
-                            disabled={reprocessing}
-                            onClick={() => setReprocessingPunch(null)}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            className="rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
-                            disabled={reprocessing}
-                            onClick={() => void confirmReprocessPunch()}
-                        >
-                            {reprocessing ? "Reprocessing..." : "Confirm reprocess"}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        )}
-    </div>
+                </div>,
+                document.body,
+            )}
+        </div>
     );
 }
