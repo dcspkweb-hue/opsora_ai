@@ -660,3 +660,178 @@ export async function processPendingBiometricPunches(
 
     return summary;
 }
+
+import { isRecoverableIgnoredPunch } from "./eligibility";
+export { isRecoverableIgnoredPunch };
+
+export async function reprocessIgnoredBiometricPunch(
+    companyId: string,
+    actorUserId: string,
+    actorRole: "OWNER" | "ADMIN" | "MANAGER" | "EMPLOYEE",
+    punchId: string,
+) {
+    if (actorRole !== "OWNER" && actorRole !== "ADMIN") {
+        throw new Error("Only owners and admins can reprocess ignored biometric punches.");
+    }
+
+    const punch = await db.biometricPunch.findFirst({
+        where: { id: punchId, companyId },
+        select: {
+            id: true,
+            status: true,
+            punchType: true,
+            errorMessage: true,
+            occurredAt: true,
+        },
+    });
+
+    if (!punch) {
+        throw new Error("Biometric punch not found.");
+    }
+
+    if (!isRecoverableIgnoredPunch(punch)) {
+        throw new Error("This biometric punch is not eligible for recovery.");
+    }
+
+    // Atomically claim the IGNORED punch as PENDING so repeated requests cannot double-process.
+    const claimed = await db.biometricPunch.updateMany({
+        where: {
+            id: punch.id,
+            companyId,
+            status: "IGNORED",
+        },
+        data: {
+            status: "PENDING",
+            errorMessage: null,
+        },
+    });
+
+    if (claimed.count !== 1) {
+        throw new Error("Biometric punch was already reprocessed.");
+    }
+
+    let outcome: Awaited<ReturnType<typeof processOnePunch>> | undefined;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+            outcome = await processOnePunch(punch.id);
+            lastError = undefined;
+            break;
+        } catch (err) {
+            lastError = err;
+            if (!isRetryableTransactionError(err) || attempt === MAX_RETRIES) {
+                break;
+            }
+        }
+    }
+
+    if (lastError !== undefined) {
+        const message =
+            lastError instanceof Error
+                ? lastError.message
+                : "Failed to reprocess biometric punch.";
+        await db.$transaction(async (tx) => {
+            await tx.biometricPunch.updateMany({
+                where: {
+                    id: punch.id,
+                    companyId,
+                    status: "PENDING",
+                },
+                data: {
+                    status: "FAILED",
+                    errorMessage: message,
+                },
+            });
+            await tx.auditLog.create({
+                data: {
+                    companyId,
+                    userId: actorUserId,
+                    action: "biometric.punch.reprocess_failed",
+                    entity: "BiometricPunch",
+                    entityId: punch.id,
+                    before: {
+                        status: "IGNORED",
+                        errorMessage: punch.errorMessage,
+                    },
+                    after: {
+                        status: "FAILED",
+                        errorMessage: message,
+                    },
+                },
+            });
+        });
+        throw lastError;
+    }
+
+    const updatedPunch = await db.biometricPunch.findUnique({
+        where: { id: punch.id },
+        select: {
+            id: true,
+            status: true,
+            attendanceId: true,
+            errorMessage: true,
+        },
+    });
+
+    if (outcome !== "clocked_in" || updatedPunch?.status !== "PROCESSED") {
+        const failureReason =
+            updatedPunch?.errorMessage ??
+            `Punch could not be reprocessed (outcome: ${outcome}).`;
+        await db.$transaction(async (tx) => {
+            await tx.biometricPunch.updateMany({
+                where: {
+                    id: punch.id,
+                    companyId,
+                    status: "PENDING",
+                },
+                data: {
+                    status: "FAILED",
+                    errorMessage: failureReason,
+                },
+            });
+            await tx.auditLog.create({
+                data: {
+                    companyId,
+                    userId: actorUserId,
+                    action: "biometric.punch.reprocess_failed",
+                    entity: "BiometricPunch",
+                    entityId: punch.id,
+                    before: {
+                        status: "IGNORED",
+                        errorMessage: punch.errorMessage,
+                    },
+                    after: {
+                        status: updatedPunch?.status === "PENDING" ? "FAILED" : (updatedPunch?.status ?? outcome),
+                        errorMessage: failureReason,
+                    },
+                },
+            });
+        });
+        throw new Error(failureReason);
+    }
+
+    try {
+        await db.auditLog.create({
+            data: {
+                companyId,
+                userId: actorUserId,
+                action: "biometric.punch.reprocess",
+                entity: "BiometricPunch",
+                entityId: punch.id,
+                before: {
+                    status: "IGNORED",
+                    errorMessage: punch.errorMessage,
+                },
+                after: {
+                    status: updatedPunch.status,
+                    attendanceId: updatedPunch.attendanceId,
+                    occurredAt: punch.occurredAt.toISOString(),
+                },
+            },
+        });
+    } catch (auditError) {
+        console.error("Failed to record biometric.punch.reprocess audit log:", auditError);
+    }
+
+    return updatedPunch;
+}

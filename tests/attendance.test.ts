@@ -262,3 +262,56 @@ test("correctAttendance overlap check excludes self and detects conflicts with o
   // Extending att-1 into att-2 -> blocked
   assert.equal(hasOverlap("att-1", new Date("2026-12-21T04:00:00Z"), new Date("2026-12-21T15:00:00Z"), [s1, s2]), true);
 });
+
+import { isRecoverableIgnoredPunch } from "../src/modules/integrations/biometric/eligibility";
+
+test("biometric ignored punch recovery eligibility checks status, direction, and reason", () => {
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "IGNORED",
+      punchType: "0",
+      errorMessage: "Check-in received while an attendance session is already open.",
+    }),
+    true,
+  );
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "IGNORED",
+      punchType: "4",
+      errorMessage: "Check-in received while an attendance session is already open.",
+    }),
+    true,
+  );
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "IGNORED",
+      punchType: "1",
+      errorMessage: "Check-in received while an attendance session is already open.",
+    }),
+    false,
+  );
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "IGNORED",
+      punchType: null,
+      errorMessage: "Check-in received while an attendance session is already open.",
+    }),
+    false,
+  );
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "PROCESSED",
+      punchType: "0",
+      errorMessage: null,
+    }),
+    false,
+  );
+  assert.equal(
+    isRecoverableIgnoredPunch({
+      status: "IGNORED",
+      punchType: "0",
+      errorMessage: "Punch timestamp is not later than the open attendance clock-in.",
+    }),
+    false,
+  );
+});
