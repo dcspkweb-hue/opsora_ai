@@ -146,7 +146,7 @@ export async function detectMissingClockOutExceptions(
     const openAttendances = await db.attendance.findMany({
         where: {
             companyId,
-            clockOut: null,
+            status: "OPEN",
             shiftId: { not: null },
             shift: {
                 is: {

@@ -61,7 +61,7 @@ export async function attendanceFingerprint(
   ]);
 
   // Clocked-out records don't move clockIn, so count open ones as well.
-  const open = await db.attendance.count({ where: { ...attendanceWhere, clockOut: null } });
+  const open = await db.attendance.count({ where: { ...attendanceWhere, status: "OPEN" } });
 
   const raw = [
     attendance._count._all,

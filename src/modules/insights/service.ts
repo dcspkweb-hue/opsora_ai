@@ -216,7 +216,7 @@ export async function getDashboard(
       by: ["employeeId"],
       where: {
         companyId: session.companyId,
-        clockOut: null,
+        status: "OPEN",
         clockIn: { gte: clockedInSince },
         employee: employeeWhere,
       },

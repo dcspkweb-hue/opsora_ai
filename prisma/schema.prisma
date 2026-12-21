@@ -547,6 +547,12 @@ model Shift {
   @@index([companyId, startsAt])
 }
 
+enum AttendanceStatus {
+  OPEN
+  COMPLETED
+  MISSING_CHECKOUT
+}
+
 model Attendance {
   id               String                @id @default(cuid())
   companyId        String
@@ -557,6 +563,7 @@ model Attendance {
   shift            Shift?                @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   clockIn          DateTime
   clockOut         DateTime?
+  status           AttendanceStatus      @default(OPEN)
   inLat            Float?
   inLng            Float?
   minutesLate      Int                   @default(0)

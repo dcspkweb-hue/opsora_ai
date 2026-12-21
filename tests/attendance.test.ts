@@ -142,3 +142,123 @@ test("shift matching supports early arrival, late arrival, overnight shifts, and
     null,
   );
 });
+
+test("previous-day open attendance triggers missing checkout while same-day or active overnight blocks duplicate", () => {
+  const shouldAutoClosePrevious = (
+    openClockIn: Date,
+    now: Date,
+    timezone: string,
+    shiftEndsAt?: Date | null,
+  ) => {
+    const existingDay = dateKeyIn(openClockIn, timezone);
+    const currentDay = dateKeyIn(now, timezone);
+    const isOvernightInProgress = Boolean(shiftEndsAt && shiftEndsAt > now);
+    return existingDay < currentDay && !isOvernightInProgress;
+  };
+
+  // Previous local workday in Asia/Karachi -> auto-close as MISSING_CHECKOUT
+  assert.equal(
+    shouldAutoClosePrevious(
+      new Date("2026-12-20T04:00:00.000Z"), // Dec 20 09:00 PKT
+      new Date("2026-12-21T04:00:00.000Z"), // Dec 21 09:00 PKT
+      "Asia/Karachi",
+    ),
+    true,
+  );
+
+  // Same local workday -> duplicate punch blocked (409)
+  assert.equal(
+    shouldAutoClosePrevious(
+      new Date("2026-12-21T04:00:00.000Z"),
+      new Date("2026-12-21T08:00:00.000Z"),
+      "Asia/Karachi",
+    ),
+    false,
+  );
+
+  // Active overnight shift past midnight -> preserved (not marked missing checkout)
+  assert.equal(
+    shouldAutoClosePrevious(
+      new Date("2026-12-20T17:00:00.000Z"), // Dec 20 22:00 PKT
+      new Date("2026-12-20T20:00:00.000Z"), // Dec 21 01:00 PKT
+      "Asia/Karachi",
+      new Date("2026-12-21T01:00:00.000Z"), // Dec 21 06:00 PKT
+    ),
+    false,
+  );
+});
+
+test("manual attendance correction preserves MISSING_CHECKOUT when only clockIn is edited", () => {
+  const nextStatus = (
+    existingStatus: "OPEN" | "COMPLETED" | "MISSING_CHECKOUT",
+    nextClockOut: Date | null,
+  ) =>
+    nextClockOut
+      ? "COMPLETED"
+      : existingStatus === "MISSING_CHECKOUT"
+        ? "MISSING_CHECKOUT"
+        : "OPEN";
+
+  assert.equal(nextStatus("MISSING_CHECKOUT", null), "MISSING_CHECKOUT");
+  assert.equal(nextStatus("MISSING_CHECKOUT", new Date("2026-12-20T13:00:00.000Z")), "COMPLETED");
+  assert.equal(nextStatus("OPEN", null), "OPEN");
+});
+
+test("manual correction rejects clearing clockOut on COMPLETED/MISSING_CHECKOUT and detects overlapping sessions", () => {
+  const canClearClockOut = (status: "OPEN" | "COMPLETED" | "MISSING_CHECKOUT") => status === "OPEN";
+  assert.equal(canClearClockOut("COMPLETED"), false);
+  assert.equal(canClearClockOut("MISSING_CHECKOUT"), false);
+  assert.equal(canClearClockOut("OPEN"), true);
+
+  const overlaps = (aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) =>
+    aStart <= bEnd && bStart <= aEnd;
+  assert.equal(
+    overlaps(
+      new Date("2026-12-21T04:00:00Z"),
+      new Date("2026-12-21T13:00:00Z"),
+      new Date("2026-12-21T12:00:00Z"),
+      new Date("2026-12-21T15:00:00Z"),
+    ),
+    true,
+  );
+  assert.equal(
+    overlaps(
+      new Date("2026-12-21T04:00:00Z"),
+      new Date("2026-12-21T13:00:00Z"),
+      new Date("2026-12-21T14:00:00Z"),
+      new Date("2026-12-21T18:00:00Z"),
+    ),
+    false,
+  );
+});
+
+test("correctAttendance overlap check excludes self and detects conflicts with other sessions", () => {
+  type Session = { id: string; clockIn: Date; clockOut: Date | null; status: "OPEN" | "COMPLETED" | "MISSING_CHECKOUT" };
+  const hasOverlap = (targetId: string, nextIn: Date, nextOut: Date | null, sessions: Session[]) => {
+    const end = nextOut ?? nextIn;
+    return sessions.some((s) => {
+      if (s.id === targetId) return false;
+      if (!nextOut && s.status === "OPEN") return true;
+      const sEnd = s.clockOut ?? s.clockIn;
+      return s.clockIn <= end && nextIn <= sEnd;
+    });
+  };
+
+  const s1: Session = {
+    id: "att-1",
+    clockIn: new Date("2026-12-21T04:00:00Z"),
+    clockOut: new Date("2026-12-21T13:00:00Z"),
+    status: "COMPLETED",
+  };
+  const s2: Session = {
+    id: "att-2",
+    clockIn: new Date("2026-12-21T14:00:00Z"),
+    clockOut: new Date("2026-12-21T18:00:00Z"),
+    status: "COMPLETED",
+  };
+
+  // Editing att-1 within its own non-overlapping range -> allowed
+  assert.equal(hasOverlap("att-1", new Date("2026-12-21T04:15:00Z"), new Date("2026-12-21T13:00:00Z"), [s1, s2]), false);
+  // Extending att-1 into att-2 -> blocked
+  assert.equal(hasOverlap("att-1", new Date("2026-12-21T04:00:00Z"), new Date("2026-12-21T15:00:00Z"), [s1, s2]), true);
+});

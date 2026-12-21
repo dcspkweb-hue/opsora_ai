@@ -90,7 +90,7 @@ export async function getAttendanceRecords(
             take: filters.limit,
         }),
         db.attendance.count({ where }),
-        db.attendance.count({ where: { ...where, clockOut: null } }),
+        db.attendance.count({ where: { ...where, status: "OPEN" } }),
         db.attendance.count({ where: { ...where, minutesLate: { gt: 0 } } }),
         db.attendance.groupBy({ by: ["employeeId"], where }),
     ]);

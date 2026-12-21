@@ -2,6 +2,7 @@
 import "server-only";
 
 import { db } from "@/server/db";
+import { dateKeyIn } from "@/modules/attendance/calendar";
 import { Prisma } from "@/generated/prisma/client";
 
 const MAX_RETRIES = 3;
@@ -203,6 +204,11 @@ async function processOnePunch(punchId: string) {
                     companyId: punch.companyId,
                 },
                 select: {
+                    company: {
+                        select: {
+                            timezone: true,
+                        },
+                    },
                     attendancePolicy: {
                         select: {
                             gracePeriodMinutes: true,
@@ -218,12 +224,16 @@ async function processOnePunch(punchId: string) {
                 where: {
                     companyId: punch.companyId,
                     employeeId,
-                    clockOut: null,
+                    status: "OPEN",
                 },
                 orderBy: { clockIn: "desc" },
                 select: {
                     id: true,
                     clockIn: true,
+                    shiftId: true,
+                    shift: {
+                        select: { endsAt: true },
+                    },
                 },
             });
 
@@ -243,37 +253,96 @@ async function processOnePunch(punchId: string) {
                 }
 
                 if (isClockIn) {
-                    return flagInvalidPunch(
-                        "Check-in received while an attendance session is already open.",
+                    const timezone = employeeSettings?.company?.timezone || "Asia/Karachi";
+                    const existingDayKey = dateKeyIn(openAttendance.clockIn, timezone);
+                    const punchDayKey = dateKeyIn(punch.occurredAt, timezone);
+                    const isOvernightInProgress = Boolean(
+                        openAttendance.shift?.endsAt &&
+                        openAttendance.shift.endsAt > punch.occurredAt,
                     );
+
+                    if (existingDayKey < punchDayKey && !isOvernightInProgress) {
+                        const closed = await tx.attendance.updateMany({
+                            where: {
+                                id: openAttendance.id,
+                                companyId: punch.companyId,
+                                employeeId,
+                                status: "OPEN",
+                            },
+                            data: { status: "MISSING_CHECKOUT" },
+                        });
+
+                        if (closed.count !== 1) {
+                            throw new Error("Attendance was changed concurrently.");
+                        }
+
+                        await tx.attendanceException.upsert({
+                            where: {
+                                companyId_dedupeKey: {
+                                    companyId: punch.companyId,
+                                    dedupeKey: `missing-clock-out:${openAttendance.id}`,
+                                },
+                            },
+                            create: {
+                                companyId: punch.companyId,
+                                employeeId,
+                                attendanceId: openAttendance.id,
+                                shiftId: openAttendance.shiftId,
+                                type: "MISSING_CLOCK_OUT",
+                                status: "OPEN",
+                                description:
+                                    "Biometric check-in received on a new workday without a prior clock-out.",
+                                dedupeKey: `missing-clock-out:${openAttendance.id}`,
+                                occurredAt: punch.occurredAt,
+                            },
+                            update: {},
+                        });
+
+                        await tx.auditLog.create({
+                            data: {
+                                companyId: punch.companyId,
+                                action: "attendance.auto_missing_checkout",
+                                entity: "Attendance",
+                                entityId: openAttendance.id,
+                                before: { status: "OPEN", clockOut: null },
+                                after: { status: "MISSING_CHECKOUT", clockOut: null },
+                            },
+                        });
+                    } else {
+                        return flagInvalidPunch(
+                            "Check-in received while an attendance session is already open.",
+                        );
+                    }
+                } else {
+                    const updated = await tx.attendance.updateMany({
+                        where: {
+                            id: openAttendance.id,
+                            companyId: punch.companyId,
+                            employeeId,
+                            status: "OPEN",
+                        },
+                        data: {
+                            clockOut: punch.occurredAt,
+                            status: "COMPLETED",
+                        },
+                    });
+
+                    if (updated.count !== 1) {
+                        throw new Error("Attendance was changed concurrently.");
+                    }
+
+                    await tx.biometricPunch.update({
+                        where: { id: punch.id },
+                        data: {
+                            attendanceId: openAttendance.id,
+                            status: "PROCESSED",
+                            processedAt: new Date(),
+                            errorMessage: null,
+                        },
+                    });
+
+                    return "clocked_out" as const;
                 }
-                const updated = await tx.attendance.updateMany({
-                    where: {
-                        id: openAttendance.id,
-                        companyId: punch.companyId,
-                        employeeId,
-                        clockOut: null,
-                    },
-                    data: {
-                        clockOut: punch.occurredAt,
-                    },
-                });
-
-                if (updated.count !== 1) {
-                    throw new Error("Attendance was changed concurrently.");
-                }
-
-                await tx.biometricPunch.update({
-                    where: { id: punch.id },
-                    data: {
-                        attendanceId: openAttendance.id,
-                        status: "PROCESSED",
-                        processedAt: new Date(),
-                        errorMessage: null,
-                    },
-                });
-
-                return "clocked_out" as const;
             }
 
             // Do not let a delayed event alter an already completed session.
@@ -489,8 +558,6 @@ export async function processPendingBiometricPunches(
                     `[biometric] Failed to process punch ${item.id}:`,
                     error,
                 );
-
-                const failedAt = new Date();
 
                 await db.$transaction(async (tx) => {
                     const updated = await tx.biometricPunch.updateMany({

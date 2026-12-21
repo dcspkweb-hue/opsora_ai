@@ -380,7 +380,7 @@ export async function getShiftsBoard(
       where: {
         companyId,
         employeeId,
-        clockOut: null,
+        status: "OPEN",
       },
       orderBy: { clockIn: "desc" },
       select: {
@@ -780,20 +780,40 @@ export async function clockInEmployee(
 
   const now = new Date();
 
+  const timezone = employee.company.timezone || "Asia/Karachi";
   const existing = await db.attendance.findFirst({
     where: {
       companyId,
       employeeId,
-      clockOut: null,
+      status: "OPEN",
     },
-    select: { id: true },
+    select: {
+      id: true,
+      clockIn: true,
+      shiftId: true,
+      shift: {
+        select: { endsAt: true },
+      },
+    },
   });
 
+  let staleOpen: { id: string; shiftId: string | null } | null = null;
+
   if (existing) {
-    throw new ApiError(
-      409,
-      "You are already clocked in. Please clock out first.",
+    const existingDayKey = dateKeyIn(existing.clockIn, timezone);
+    const currentDayKey = dateKeyIn(now, timezone);
+    const isOvernightInProgress = Boolean(
+      existing.shift?.endsAt && existing.shift.endsAt > now,
     );
+
+    if (existingDayKey < currentDayKey && !isOvernightInProgress) {
+      staleOpen = { id: existing.id, shiftId: existing.shiftId };
+    } else {
+      throw new ApiError(
+        409,
+        "You are already clocked in. Please clock out first.",
+      );
+    }
   }
 
   // Attach the best matching assigned shift (supports early arrivals up to 4h, late arrivals, and overnight shifts).
@@ -816,7 +836,6 @@ export async function clockInEmployee(
   const activeShift = selectMatchingShift(candidateShifts, now);
 
   // Five-minute grace period.
-  const timezone = employee.company.timezone || "Asia/Karachi";
 
   const schedule =
     employee.workSchedule ?? employee.company.defaultWorkSchedule;
@@ -870,22 +889,75 @@ export async function clockInEmployee(
       );
 
   try {
-    return await db.attendance.create({
-      data: {
-        companyId,
-        employeeId,
-        shiftId: activeShift?.id ?? null,
-        clockIn: now,
-        minutesLate,
-        source: "web",
-      },
-      select: {
-        id: true,
-        clockIn: true,
-        clockOut: true,
-        minutesLate: true,
-        shiftId: true,
-      },
+    return await db.$transaction(async (tx) => {
+      if (staleOpen) {
+        const closed = await tx.attendance.updateMany({
+          where: {
+            id: staleOpen.id,
+            companyId,
+            employeeId,
+            status: "OPEN",
+          },
+          data: { status: "MISSING_CHECKOUT" },
+        });
+
+        if (closed.count !== 1) {
+          throw new ApiError(
+            409,
+            "Your previous attendance session was updated concurrently. Please refresh.",
+          );
+        }
+
+        await tx.attendanceException.upsert({
+          where: {
+            companyId_dedupeKey: {
+              companyId,
+              dedupeKey: `missing-clock-out:${staleOpen.id}`,
+            },
+          },
+          create: {
+            companyId,
+            employeeId,
+            attendanceId: staleOpen.id,
+            shiftId: staleOpen.shiftId,
+            type: "MISSING_CLOCK_OUT",
+            status: "OPEN",
+            description: "Employee clocked in on a new workday without clocking out of the previous session.",
+            dedupeKey: `missing-clock-out:${staleOpen.id}`,
+            occurredAt: now,
+          },
+          update: {},
+        });
+
+        await tx.auditLog.create({
+          data: {
+            companyId,
+            action: "attendance.auto_missing_checkout",
+            entity: "Attendance",
+            entityId: staleOpen.id,
+            before: { status: "OPEN", clockOut: null },
+            after: { status: "MISSING_CHECKOUT", clockOut: null },
+          },
+        });
+      }
+
+      return tx.attendance.create({
+        data: {
+          companyId,
+          employeeId,
+          shiftId: activeShift?.id ?? null,
+          clockIn: now,
+          minutesLate,
+          source: "web",
+        },
+        select: {
+          id: true,
+          clockIn: true,
+          clockOut: true,
+          minutesLate: true,
+          shiftId: true,
+        },
+      });
     });
   } catch (error) {
     if (isPrismaUniqueError(error)) {
@@ -914,7 +986,7 @@ export async function clockOutEmployee(
     where: {
       companyId,
       employeeId,
-      clockOut: null,
+      status: "OPEN",
     },
     orderBy: { clockIn: "desc" },
     select: {
@@ -1050,30 +1122,31 @@ export async function clockOutEmployee(
     )
     : 0;
 
-  const updated = await db.attendance.updateMany({
-    where: {
-      id: attendance.id,
-      companyId,
-      employeeId,
-      clockOut: null,
-    },
-    data: {
-      clockOut: now,
-    },
-  });
+  await db.$transaction(async (tx) => {
+    const updated = await tx.attendance.updateMany({
+      where: {
+        id: attendance.id,
+        companyId,
+        employeeId,
+        status: "OPEN",
+      },
+      data: {
+        clockOut: now,
+        status: "COMPLETED",
+      },
+    });
 
-  if (updated.count === 0) {
-    throw new ApiError(
-      409,
-      "Your attendance was already clocked out. Please refresh.",
-    );
-  }
+    if (updated.count !== 1) {
+      throw new ApiError(
+        409,
+        "Your attendance was already clocked out. Please refresh.",
+      );
+    }
 
-  if (earlyDepartureMinutes > 0) {
-    const dedupeKey =
-      `attendance:${attendance.id}:EARLY_DEPARTURE`;
+    if (earlyDepartureMinutes > 0) {
+      const dedupeKey =
+        `attendance:${attendance.id}:EARLY_DEPARTURE`;
 
-    await db.$transaction(async (tx) => {
       const created = await tx.attendanceException.createMany({
         data: [{
           companyId,
@@ -1125,8 +1198,8 @@ export async function clockOutEmployee(
           },
         },
       });
-    });
-  }
+    }
+  });
 
   return db.attendance.findFirst({
     where: {
