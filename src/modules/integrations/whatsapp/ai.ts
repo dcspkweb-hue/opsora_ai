@@ -6,6 +6,11 @@ const FREE_MODELS = [ROUTER, "google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"];
 /** Free models are often rate-limited for a moment: the router is asked again this many times. */
 const ROUTER_TRIES = 3;
 const GROQ_MODEL = "openai/gpt-oss-120b";
+/**
+ * The owner chose to let OpenRouter use free models that may keep or train on prompts: with "deny" almost
+ * none are left and the few that are stay rate-limited. WHATSAPP_AI_PRIVATE=1 asks for private models only.
+ */
+const PRIVATE = process.env.WHATSAPP_AI_PRIVATE === "1";
 
 /** Only free models, whatever the environment says, so the WhatsApp AI can't run up a bill. */
 function models(): { provider: "groq" | "openrouter"; model: string }[] {
@@ -50,7 +55,7 @@ export async function complete(messages: Turn[], budgetMs = 60_000): Promise<{ t
           model,
           messages,
           temperature: 0.3,
-          ...(groq ? { max_completion_tokens: 900, reasoning_effort: "low", include_reasoning: false } : { max_tokens: 900, reasoning: { effort: "low", exclude: true }, provider: { data_collection: "deny" } }),
+          ...(groq ? { max_completion_tokens: 900, reasoning_effort: "low", include_reasoning: false } : { max_tokens: 900, reasoning: { effort: "low", exclude: true }, provider: { data_collection: PRIVATE ? "deny" : "allow" } }),
         }),
       });
       const data = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string | null } }[] } | null;
