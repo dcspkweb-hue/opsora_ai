@@ -16,7 +16,8 @@ import { visibleBoards } from "@/modules/tasks/service";
  * - Employees: tickets they raised or own.
  */
 
-export const TICKET_CATEGORIES = ["General", "IT", "HR", "Operations", "Facilities", "Finance", "Other"] as const;
+import { TICKET_CATEGORIES } from "./categories";
+export { TICKET_CATEGORIES };
 
 export function visibleTickets(s: Session) {
   if (hasRole(s, "ADMIN")) return { companyId: s.companyId };

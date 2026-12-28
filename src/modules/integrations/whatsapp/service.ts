@@ -65,7 +65,7 @@ export async function getWhatsApp(s: Session) {
       name: assistant?.name ?? "Ora",
       about: assistant?.about ?? "",
       instructions: assistant?.instructions ?? "",
-      handoverWords: assistant?.handoverWords ?? "complaint, refund, lawyer, manager, urgent",
+      handoverWords: assistant?.handoverWords ?? "refund, lawyer, manager",
       answerWhen: assistant?.answerWhen ?? "ALWAYS",
       hoursFrom: assistant?.hoursFrom ?? "09:00",
       hoursTo: assistant?.hoursTo ?? "18:00",

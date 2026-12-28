@@ -88,8 +88,12 @@ export function parseReply(raw: string): { reply: string; handover: string | nul
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (json) {
     try {
-      const data = JSON.parse(json) as { reply?: unknown; handover?: unknown };
-      const reply = typeof data.reply === "string" ? data.reply.trim() : "";
+      const data = JSON.parse(json) as { reply?: unknown; handover?: unknown; tool?: unknown };
+      // A tool call where a reply was expected: never send the JSON to the contact.
+      if (data && typeof data === "object" && "tool" in data && !("reply" in data)) return { reply: "", handover: null };
+      const said = typeof data.reply === "string" ? data.reply.trim() : "";
+      if (/^\{[\s\S]*"tool"/.test(said)) return { reply: "", handover: null };
+      const reply = said;
       const handover = typeof data.handover === "string" && data.handover.trim() && !/^(null|none|no)$/i.test(data.handover.trim()) ? data.handover.trim().slice(0, 200) : null;
       if (reply || handover) return { reply: reply.slice(0, 1500), handover };
     } catch {
@@ -99,13 +103,43 @@ export function parseReply(raw: string): { reply: string; handover: string | nul
   return { reply: text.replace(/^```\w*|```$/g, "").trim().slice(0, 1500), handover: null };
 }
 
-/** A hand-over reason a person reads: short, and without the replied marker. */
+export const AGENT_TOOLS = ["create_ticket", "ticket_status", "request_leave", "my_tasks"] as const;
+export type AgentTool = (typeof AGENT_TOOLS)[number];
+
+/** The model asked to use a tool: {"tool": "...", "args": {...}}. Null when it replied instead. */
+export function parseStep(raw: string): { tool: AgentTool; args: Record<string, unknown> } | null {
+  const json = raw.replace(/<think>[\s\S]*?<\/think>/g, "").match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const data = JSON.parse(json) as { tool?: unknown; args?: unknown; reply?: unknown };
+    // Some models wrap the call in the reply: {"reply": "{\"tool\": ...}"}.
+    if (typeof data.reply === "string" && /^\s*\{[\s\S]*"tool"/.test(data.reply)) return parseStep(data.reply);
+    if (typeof data.tool !== "string" || typeof data.reply === "string") return null;
+    const name = data.tool.trim().toLowerCase();
+    const tool = AGENT_TOOLS.find((t) => t === name);
+    if (!tool) return null;
+    const args = data.args && typeof data.args === "object" && !Array.isArray(data.args) ? (data.args as Record<string, unknown>) : {};
+    return { tool, args };
+  } catch {
+    return null;
+  }
+}
+
+/** A calendar day the model wrote as YYYY-MM-DD, at noon UTC so no time zone moves it to another day. */
+export function dayOf(value: unknown): Date | null {
+  const m = typeof value === "string" ? value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+  return d.getUTCMonth() === +m[2] - 1 ? d : null;
+}
+
 /** A hand-over reason that is only an ordinary question, not something a person must handle. */
 export function minorHandover(reason: string): boolean {
   if (/complain|refund|pay|money|salary|hr\b|legal|lawyer|negotiat|emergenc|urgent|person|human|manager|owner|staff|call|angry|threat|stop/i.test(reason)) return false;
   return /general|info|inquir|enquir|question|greet|hello|help|request|unclear|unknown|don'?t know|not sure|clarif/i.test(reason);
 }
 
+/** A hand-over reason a person reads: short, and without the replied marker. */
 export const needsYou = (handover: string | null | undefined) => (handover && handover !== REPLIED ? handover : null);
 
 /** The contact asked not to be written to any more (English, Urdu / Roman Urdu, Bangla). */

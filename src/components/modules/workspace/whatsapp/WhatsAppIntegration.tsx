@@ -162,7 +162,7 @@ function Connection({ data, busy, onLink, onUnlink }: { data: WhatsAppState; bus
             {[
               "Replies to messages in the contact's own language",
               "Drafts for you to approve, or answers by itself",
-              "Hands complaints and hard questions to you",
+              "Opens tickets, sends leave requests and hands hard cases to you",
               "Follows up politely when a chat goes quiet",
               "Voice messages: listens and replies with voice",
               "Missed and live calls, with an ElevenLabs voice",
@@ -449,9 +449,9 @@ function Calls({ calls }: { calls: WhatsAppState["calls"] }) {
   );
 }
 
-const kindText: Record<string, string> = { TEXT: "Message", VOICE: "Voice message", CALL: "Live call", MISSED_CALL: "Missed call", FOLLOW_UP: "Follow-up" };
-const outcomeTone: Record<string, "green" | "gold" | "red" | "navy"> = { ANSWERED: "green", DRAFTED: "gold", HANDED_OVER: "red", FAILED: "red", SKIPPED: "navy" };
-const outcomeText: Record<string, string> = { ANSWERED: "Sent", DRAFTED: "Draft", HANDED_OVER: "Handed to you", FAILED: "Failed", SKIPPED: "Skipped" };
+const kindText: Record<string, string> = { TOOL: "Action in Opsora", TEXT: "Message", VOICE: "Voice message", CALL: "Live call", MISSED_CALL: "Missed call", FOLLOW_UP: "Follow-up" };
+const outcomeTone: Record<string, "green" | "gold" | "red" | "navy"> = { ANSWERED: "green", DONE: "green", DRAFTED: "gold", HANDED_OVER: "red", FAILED: "red", SKIPPED: "navy" };
+const outcomeText: Record<string, string> = { ANSWERED: "Sent", DONE: "Done", DRAFTED: "Draft", HANDED_OVER: "Handed to you", FAILED: "Failed", SKIPPED: "Skipped" };
 
 function ActivityList({ events }: { events: WhatsAppState["events"] }) {
   if (!events.length) return <Empty text="Nothing yet. Every answer, draft, follow-up and call of the AI is listed here." />;

@@ -1220,6 +1220,8 @@ model Ticket {
   updatedAt   DateTime     @updatedAt
 
   comments TicketComment[]
+  /// Set when the WhatsApp AI opened this ticket for a contact.
+  whatsapp WaTicket?
 
   @@unique([companyId, number])
   @@index([companyId, status])
@@ -1302,7 +1304,7 @@ model WhatsAppAssistant {
   name           String       @default("Ora")
   about          String       @default("")
   instructions   String       @default("")
-  handoverWords  String       @default("complaint, refund, lawyer, manager, urgent")
+  handoverWords  String       @default("refund, lawyer, manager")
   answerWhen     WaAnswerWhen @default(ALWAYS)
   hoursFrom      String       @default("09:00")
   hoursTo        String       @default("18:00")
@@ -1378,9 +1380,21 @@ model WaChat {
   createdAt      DateTime     @default(now())
   messages       WaMessage[]
   calls          WaCall[]
+  tickets        WaTicket[]
 
   @@unique([linkId, number, phone])
   @@index([linkId, lastMessageAt])
+}
+
+/// A ticket the WhatsApp AI opened for a contact. The contact may ask about these tickets only.
+model WaTicket {
+  ticketId  String   @id
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  chatId    String
+  chat      WaChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([chatId, createdAt])
 }
 
 model WaMessage {
