@@ -95,3 +95,5 @@ Run it as its own Railway service (start command `npm run whatsapp`), a VPS or a
 | `ELEVENLABS_API_KEY` | worker | Text to Speech, Speech to Text, and ElevenLabs Agents (read + write) for live calls |
 | `GROQ_API_KEY` / `OPENROUTER_API_KEY` | worker | Free models write the replies |
 | `ELEVENLABS_CALL_LLM`, `ELEVENLABS_CALL_LANGUAGE` | worker, optional | Defaults `gemini-2.5-flash`, `en` |
+
+**Railway setup:** the existing Railway service runs the worker next to the website as soon as `WHATSAPP_SECRET` is set on it (`npm start` starts both, and restarts the worker if it stops). Set `WHATSAPP_DATABASE_URL` to the database of the site people link their phone on, if that is not this service's own `DATABASE_URL`. A separate service whose name contains "whatsapp" (or `WHATSAPP_WORKER=only`) runs only the worker. Its first log lines show the database host and which keys it found.

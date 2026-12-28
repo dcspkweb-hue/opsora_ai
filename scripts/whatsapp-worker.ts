@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import type { Contact, WAMessage, WASocket, SignalDataTypeMap, AuthenticationState, BaileysEventMap, WACallEvent } from "baileys";
 import type { OldChat } from "@/modules/integrations/whatsapp/inbox";
 
-for (const file of [".env.local", ".env"]) if (existsSync(file)) process.loadEnvFile(file);
+for (const file of [".env.local", ".env"]) if (existsSync(file) && typeof process.loadEnvFile === "function") process.loadEnvFile(file);
 
 /** Only ids and states: never a number, a name or a message. */
 const say = (event: string, data: object = {}) => console.log(JSON.stringify({ at: new Date().toISOString(), log: "whatsapp", event, ...data }));
@@ -23,6 +23,14 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 async function main() {
   if ((process.env.WHATSAPP_SECRET ?? "").length < 32) throw new Error("Set WHATSAPP_SECRET (at least 32 random characters)");
   if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL");
+  // Which database, without the password: it must be the one the website people use writes to.
+  try {
+    const u = new URL(process.env.DATABASE_URL);
+    say("database", { host: u.hostname, name: u.pathname.slice(1) });
+  } catch {
+    say("database", { host: "unreadable DATABASE_URL" });
+  }
+  say("keys", { whatsappSecret: true, groq: !!process.env.GROQ_API_KEY, openrouter: !!process.env.OPENROUTER_API_KEY, elevenlabs: !!process.env.ELEVENLABS_API_KEY });
   const { default: makeWASocket, BufferJSON, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, generateMessageIDV2, normalizeMessageContent, downloadMediaMessage, isLidUser, isPnUser, jidDecode } = await import("baileys");
   const { default: pino } = await import("pino");
   const { default: QRCode } = await import("qrcode");
