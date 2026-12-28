@@ -9,6 +9,17 @@ import { PRIORITIES } from "@/modules/work/progress";
 import { dayOf, samePhone, type AgentTool } from "./rules";
 import type { FullChat } from "./answer";
 
+/** Set by the worker: it can place WhatsApp calls with a voice right now. */
+let callsOn = false;
+export const setCallsReady = (on: boolean) => void (callsOn = on);
+/** The AI may call this contact: the worker can, and the person and the company allow AI calls. */
+export const canCall = (chat: FullChat, allowLiveCalls: boolean) => callsOn && chat.link.liveCalls && allowLiveCalls;
+
+/** Queues an AI call to the contact. The worker places it when it is due. */
+export async function queueCall(chat: FullChat, data: { purpose: string; dueAt: Date; fallback?: string }) {
+  return db.waCall.create({ data: { companyId: chat.companyId, linkId: chat.linkId, chatId: chat.id, byAi: true, outgoing: true, state: "QUEUED", purpose: data.purpose.slice(0, 500), dueAt: data.dueAt, fallback: data.fallback ?? null }, select: { id: true } });
+}
+
 /** The contact, when their number belongs to an active employee of this company. */
 export type Staff = { id: string; userId: string | null } | null;
 
@@ -23,7 +34,7 @@ const DAY = 86_400_000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 /** The tools this contact may use, as the model reads them. Writing tools only when the AI sends by itself. */
-export function toolsText(staff: Staff, canAct: boolean, today: string): string {
+export function toolsText(staff: Staff, canAct: boolean, today: string, calls = false): string {
   const lines = [
     `Tools: you can also act in Opsora. To use one, answer with JSON only: {"tool": "<name>", "args": {...}}. You then get the result and continue: use another tool or write your reply. One tool at a time. Never say you did something unless a tool result says so.`,
     `- ticket_status {"number": 12 or null}: how the tickets opened from this chat are going. Only those: you cannot see other tickets.`,
@@ -31,6 +42,10 @@ export function toolsText(staff: Staff, canAct: boolean, today: string): string 
   if (canAct)
     lines.push(
       `- create_ticket {"title": "short summary", "details": "what happened and what they need, with the details they gave", "category": one of ${TICKET_CATEGORIES.map((c) => `"${c}"`).join(", ")}, "priority": "LOW" | "MEDIUM" | "HIGH" | "URGENT"}: for a complaint, a problem or a request the team must act on. First ask for what is missing (what, where, when, order or account details), then open it and give them the ticket number. A ticket is better than handing over: hand over as well only when a person must step in right now.`,
+    );
+  if (canAct && calls)
+    lines.push(
+      `- call_contact {"minutes": 0, "purpose": "why, in English"}: you call the contact on WhatsApp with your voice. Use it when they ask to be called, or when talking is clearly easier for them. "minutes" is how long from now (0 = right away; for "call me at 5 pm" work it out from the time now). Tell them you will call them.`,
     );
   if (staff) {
     if (canAct)
@@ -43,8 +58,23 @@ export function toolsText(staff: Staff, canAct: boolean, today: string): string 
 }
 
 /** Runs one tool for this chat. The answer is plain text for the model; `note` goes in the chat for the person. */
-export async function runTool(chat: FullChat, staff: Staff, canAct: boolean, tool: AgentTool, args: Record<string, unknown>): Promise<{ result: string; note?: string; done: string }> {
+export async function runTool(chat: FullChat, staff: Staff, canAct: boolean, tool: AgentTool, args: Record<string, unknown>, calls = false): Promise<{ result: string; note?: string; done: string }> {
   switch (tool) {
+    case "call_contact": {
+      if (!canAct || !calls) return { result: "Calls are not possible right now: keep helping them here in the chat, or say the team will call.", done: "call_contact: not possible" };
+      const planned = await db.waCall.findFirst({ where: { chatId: chat.id, outgoing: true, state: { in: ["QUEUED", "RINGING", "TALKING"] } }, select: { dueAt: true } });
+      if (planned) return { result: "A call to them is already planned: tell them you will call shortly.", done: "call_contact: already planned" };
+      if ((await db.waCall.count({ where: { chatId: chat.id, outgoing: true, at: { gt: new Date(Date.now() - DAY) } } })) >= 3)
+        return { result: "Enough calls today: keep helping them here in the chat.", done: "call_contact: daily limit" };
+      const minutes = Math.min(1440, Math.max(0, Math.round(Number(args.minutes) || 0)));
+      const purpose = text(args.purpose, 300) || "The contact asked to be called";
+      const dueAt = new Date(Date.now() + minutes * 60_000);
+      await queueCall(chat, { purpose, dueAt });
+      const tz = chat.link.company.timezone;
+      const when = minutes < 2 ? "in about a minute" : `at ${new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(dueAt)}`;
+      return { result: `Call planned: you will call them on WhatsApp ${when}.`, note: `will call the contact ${when}: ${purpose}`, done: `call_contact: ${minutes} min` };
+    }
+
     case "ticket_status": {
       const number = Number(args.number);
       const rows = await db.waTicket.findMany({

@@ -1,8 +1,8 @@
-/** Live calls on linked phones: the AI picks up when the person does not. Worker only. */
+/** Live calls on linked phones: the AI picks up when the person does not, and calls contacts itself. Worker only. */
 import { PassThrough } from "node:stream";
 import type { Call as VoipCall, CallManager, IncomingCall } from "baileys-voip";
 import { db } from "@/server/db";
-import { alone, assistantOf, everything } from "./answer";
+import { alone, assistantOf, everything, logEvent } from "./answer";
 import { callChat, saveMissedCall } from "./inbox";
 import { prepareCall, talk, type Line, type Ready } from "./live-call";
 import { voiceReady } from "./voice";
@@ -89,6 +89,61 @@ export function callDesk(voip: Voip, say: Say) {
   const phones = new Map<string, Phone>();
   const busy = new Set<string>();
   const live = new Map<string, () => Promise<void>>();
+  /** WhatsApp ids of the calls the AI placed, so they are not taken for missed or answered calls. */
+  const placed = new Set<string>();
+
+  /** Nobody took the AI's call: say so in the chat, and send the written follow-up when there is one. */
+  async function notReached(callId: string, problem: string) {
+    const row = await db.waCall.update({ where: { id: callId }, data: { state: "DONE", missed: true, summary: "No answer" }, include: { chat: { include: everything } } });
+    const at = new Date();
+    await db.waMessage.create({ data: { chatId: row.chatId, author: "SYSTEM", body: "AI call, no answer", at } });
+    const chat = row.chat;
+    const send = row.fallback && !chat.noFollowUps && !chat.handover && alone(chat);
+    if (send) {
+      await db.waMessage.create({ data: { chatId: row.chatId, author: "AI", body: row.fallback!, at: new Date(at.getTime() + 1), delivery: "PENDING" } });
+      await db.waChat.update({ where: { id: row.chatId }, data: { lastMessageAt: at } });
+    }
+    await logEvent({ linkId: row.linkId, chatId: row.chatId, kind: "CALL", outcome: "NO_ANSWER", detail: [problem, send ? "follow-up sent as a message" : ""].filter(Boolean).join("; ") });
+  }
+
+  /** Places a queued AI call. False when this phone cannot call right now, so it waits for the next round. */
+  async function ring(linkId: string, callId: string): Promise<boolean> {
+    const p = phones.get(linkId);
+    if (!p || busy.has(linkId) || busy.size >= AT_ONCE || !voiceReady()) return false;
+    const { count } = await db.waCall.updateMany({ where: { id: callId, state: "QUEUED" }, data: { state: "RINGING", at: new Date() } });
+    if (!count) return false;
+    busy.add(linkId);
+    let call: VoipCall | undefined;
+    let talking = false;
+    try {
+      const row = await db.waCall.findUniqueOrThrow({ where: { id: callId }, select: { chatId: true, purpose: true } });
+      const ready = await prepareCall(row.chatId, { purpose: row.purpose });
+      const { chat } = ready;
+      if (!chat.link.liveCalls || !assistantOf(chat).allowLiveCalls || chat.link.status !== "CONNECTED" || chat.number !== chat.link.number) throw new Error("AI calls are off for this phone");
+      say("AI calls", { link: linkId });
+      call = await p.manager.place(`${chat.phone.replace(/^\+/, "")}@s.whatsapp.net`);
+      placed.add(call.id);
+      call.on("error", (e: Error) => say("call problem", { link: linkId, problem: why(e) }));
+      await connected(voip, call, 45_000);
+      talking = true;
+      await db.waCall.update({ where: { id: callId }, data: { state: "TALKING" } });
+      const line = lineOf(voip, call);
+      live.set(callId, () => line.hangUp());
+      const { spoke } = await talk(callId, ready, line);
+      say("AI call over", { link: linkId, spoke });
+      if (!spoke) await notReached(callId, "The voice did not start");
+    } catch (e) {
+      say("AI call not made", { link: linkId, problem: why(e) });
+      await call?.hangup().catch(() => {});
+      if (talking) await db.waCall.update({ where: { id: callId }, data: { state: "DONE" } }).catch(() => {});
+      else await notReached(callId, why(e)).catch(() => {});
+    } finally {
+      busy.delete(linkId);
+      live.delete(callId);
+      if (call) setTimeout(() => placed.delete(call!.id), 10 * 60_000);
+    }
+    return true;
+  }
 
   async function incoming(p: Phone, offer: IncomingCall): Promise<string | undefined> {
     if (offer.isGroup || busy.has(p.linkId) || busy.size >= AT_ONCE || !voiceReady()) return;
@@ -132,6 +187,9 @@ export function callDesk(voip: Voip, say: Say) {
 
   return {
     busy: () => busy.size,
+    ring,
+    /** A call the AI placed: its signals are not a contact calling in. */
+    placedByAi: (id: string) => placed.has(id),
     /** `missed` gets the message that still needs its sound. */
     attach(p: Phone, missed: (messageId: string) => void) {
       phones.set(p.linkId, p);
@@ -149,7 +207,8 @@ export function callDesk(voip: Voip, say: Say) {
       await p?.manager.destroy().catch(() => {});
     },
     /** What a stopped worker left behind. */
-    clean: () => db.waCall.updateMany({ where: { state: { in: ["RINGING", "TALKING"] } }, data: { state: "DONE", summary: "The WhatsApp worker stopped during this call" } }),
+    clean: () =>
+      db.waCall.updateMany({ where: { state: { in: ["RINGING", "TALKING"] } }, data: { state: "DONE", summary: "The WhatsApp worker stopped during this call" } }),
     async stop() {
       await Promise.all([...live.values()].map((end) => end().catch(() => {})));
       await Promise.all([...phones.keys()].map((id) => this.detach(id)));

@@ -58,6 +58,7 @@ export async function getWhatsApp(s: Session) {
             followUps: link.followUps,
             followUpHours: link.followUpHours,
             maxFollowUps: link.maxFollowUps,
+            callFollowUps: link.callFollowUps,
           },
         }
       : null,
@@ -70,7 +71,7 @@ export async function getWhatsApp(s: Session) {
       hoursFrom: assistant?.hoursFrom ?? "09:00",
       hoursTo: assistant?.hoursTo ?? "18:00",
       voice: assistant?.voice ?? "Calm female",
-      allowLiveCalls: assistant?.allowLiveCalls ?? false,
+      allowLiveCalls: assistant?.allowLiveCalls ?? true,
       maxCallMinutes: assistant?.maxCallMinutes ?? 5,
       teamAnswers: assistant?.teamAnswers ?? true,
     },
@@ -128,6 +129,7 @@ export const linkSettingsInput = z.object({
   followUps: z.boolean().optional(),
   followUpHours: z.number().int().min(1).max(168).optional(),
   maxFollowUps: z.number().int().min(1).max(5).optional(),
+  callFollowUps: z.boolean().optional(),
 });
 export async function updateLinkSettings(s: Session, input: z.infer<typeof linkSettingsInput>) {
   const before = await linkOf(s);

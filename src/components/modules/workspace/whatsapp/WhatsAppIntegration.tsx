@@ -13,7 +13,7 @@ type View = "connection" | "inbox" | "behaviour" | "assistant" | "calls" | "acti
 type LinkSettings = NonNullable<WhatsAppState["link"]>["settings"];
 type Assistant = WhatsAppState["assistant"];
 
-const defaults: LinkSettings = { aiMode: "AUTO", historyAi: true, voiceReplies: true, missedCallVoice: true, liveCalls: false, ringSeconds: 20, followUps: false, followUpHours: 24, maxFollowUps: 2 };
+const defaults: LinkSettings = { aiMode: "AUTO", historyAi: true, voiceReplies: true, missedCallVoice: true, liveCalls: true, ringSeconds: 20, followUps: true, followUpHours: 24, maxFollowUps: 2, callFollowUps: true };
 const busyStates = new Set(["WAITING", "SCAN", "RECONNECTING", "STOPPING"]);
 
 /** Settings → Integrations → WhatsApp: link a phone by QR code, and everything the AI does on it. */
@@ -295,6 +295,14 @@ function Behaviour({ initial, server, assistant, onSaved }: { initial: LinkSetti
                 ))}
               </Select>
             </Field>
+            <div className="sm:col-span-2">
+              <Toggle
+                checked={s.callFollowUps}
+                onChange={(v) => set("callFollowUps", v)}
+                label="Follow up with an AI call"
+                hint={s.liveCalls && assistant.allowLiveCalls ? "The AI calls the contact on WhatsApp first. When nobody answers, it sends the follow-up as a message." : "Needs 'AI takes and makes calls' below. Until then, follow-ups go out as messages."}
+              />
+            </div>
             <Field label="Most follow-ups per chat" hint="Counted again after each reply">
               <Select value={s.maxFollowUps} onChange={(e) => set("maxFollowUps", Number(e.target.value))}>
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -317,8 +325,8 @@ function Behaviour({ initial, server, assistant, onSaved }: { initial: LinkSetti
         <Toggle
           checked={s.liveCalls}
           onChange={(v) => set("liveCalls", v)}
-          label="AI picks up calls you miss"
-          hint={assistant.allowLiveCalls ? "After the rings below, the AI answers, says it is an AI, and the talk is written down." : "Your owner or admin must first allow live calls in the AI assistant tab."}
+          label="AI takes and makes calls"
+          hint={assistant.allowLiveCalls ? "After the rings below, the AI picks up the calls you miss. It also calls contacts on WhatsApp when they ask to be called. It says it is an AI, and every call is written down." : "Your owner or admin must first allow live calls in the AI assistant tab."}
           disabled={!assistant.allowLiveCalls}
         />
         {s.liveCalls && assistant.allowLiveCalls && (
@@ -400,7 +408,7 @@ function AssistantForm({ initial, voices, canEdit, onSaved }: { initial: Assista
         <Input value={a.handoverWords} maxLength={500} onChange={(e) => set("handoverWords", e.target.value)} />
       </Field>
       <Toggle checked={a.teamAnswers} onChange={(v) => set("teamAnswers", v)} label="Help your own employees too" hint="When the number belongs to an active employee, the AI can tell them about their own shifts and leave. Never about anyone else." />
-      <Toggle checked={a.allowLiveCalls} onChange={(v) => set("allowLiveCalls", v)} label="Allow live AI calls" hint="Lets each person turn on 'AI picks up calls you miss'. Uses ElevenLabs minutes." />
+      <Toggle checked={a.allowLiveCalls} onChange={(v) => set("allowLiveCalls", v)} label="Allow live AI calls" hint="Lets each person turn on 'AI takes and makes calls'. Uses ElevenLabs minutes." />
       {a.allowLiveCalls && (
         <Field label="Longest AI call">
           <Select value={a.maxCallMinutes} onChange={(e) => set("maxCallMinutes", Number(e.target.value))}>
@@ -450,8 +458,8 @@ function Calls({ calls }: { calls: WhatsAppState["calls"] }) {
 }
 
 const kindText: Record<string, string> = { TOOL: "Action in Opsora", TEXT: "Message", VOICE: "Voice message", CALL: "Live call", MISSED_CALL: "Missed call", FOLLOW_UP: "Follow-up" };
-const outcomeTone: Record<string, "green" | "gold" | "red" | "navy"> = { ANSWERED: "green", DONE: "green", DRAFTED: "gold", HANDED_OVER: "red", FAILED: "red", SKIPPED: "navy" };
-const outcomeText: Record<string, string> = { ANSWERED: "Sent", DONE: "Done", DRAFTED: "Draft", HANDED_OVER: "Handed to you", FAILED: "Failed", SKIPPED: "Skipped" };
+const outcomeTone: Record<string, "green" | "gold" | "red" | "navy"> = { ANSWERED: "green", DONE: "green", CALLING: "gold", NO_ANSWER: "navy", DRAFTED: "gold", HANDED_OVER: "red", FAILED: "red", SKIPPED: "navy" };
+const outcomeText: Record<string, string> = { ANSWERED: "Sent", DONE: "Done", CALLING: "Calling", NO_ANSWER: "No answer", DRAFTED: "Draft", HANDED_OVER: "Handed to you", FAILED: "Failed", SKIPPED: "Skipped" };
 
 function ActivityList({ events }: { events: WhatsAppState["events"] }) {
   if (!events.length) return <Empty text="Nothing yet. Every answer, draft, follow-up and call of the AI is listed here." />;

@@ -90,3 +90,7 @@ test("a tool call wrapped in the reply is read as a tool call and never sent", (
   assert.deepEqual(parseStep(raw), { tool: "create_ticket", args: { title: "Internet down" } });
   assert.equal(parseReply(raw).reply, "");
 });
+
+test("parseStep reads a call request", () => {
+  assert.deepEqual(parseStep('{"tool": "call_contact", "args": {"minutes": 0, "purpose": "They asked to be called"}}'), { tool: "call_contact", args: { minutes: 0, purpose: "They asked to be called" } });
+});

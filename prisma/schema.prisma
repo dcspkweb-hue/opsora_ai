@@ -1282,6 +1282,8 @@ enum WaDelivery {
 }
 
 enum WaCallState {
+  /// An AI call that waits for its time (the contact asked to be called, or a follow-up).
+  QUEUED
   RINGING
   TALKING
   DONE
@@ -1309,7 +1311,7 @@ model WhatsAppAssistant {
   hoursFrom      String       @default("09:00")
   hoursTo        String       @default("18:00")
   voice          String       @default("Calm female")
-  allowLiveCalls Boolean      @default(false)
+  allowLiveCalls Boolean      @default(true)
   maxCallMinutes Int          @default(5)
   teamAnswers    Boolean      @default(true)
   updatedAt      DateTime     @updatedAt
@@ -1331,9 +1333,11 @@ model WhatsAppLink {
   historyAi       Boolean       @default(true)
   voiceReplies    Boolean       @default(true)
   missedCallVoice Boolean       @default(true)
-  liveCalls       Boolean       @default(false)
+  liveCalls       Boolean       @default(true)
   ringSeconds     Int           @default(20)
-  followUps       Boolean       @default(false)
+  followUps       Boolean       @default(true)
+  /// Follow-ups go out as an AI call first; a text follows when nobody answers.
+  callFollowUps   Boolean       @default(true)
   followUpHours   Int           @default(24)
   maxFollowUps    Int           @default(2)
   updatedAt       DateTime      @updatedAt
@@ -1423,6 +1427,14 @@ model WaCall {
   chat       WaChat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
   missed     Boolean      @default(false)
   byAi       Boolean      @default(false)
+  /// The AI rang the contact (on request or as a follow-up), not the other way round.
+  outgoing   Boolean      @default(false)
+  /// Why the AI calls, in English, for the call and the person reading it.
+  purpose    String       @default("")
+  /// When a queued call should go out.
+  dueAt      DateTime?
+  /// Sent as a WhatsApp message when nobody answers the call.
+  fallback   String?
   state      WaCallState  @default(DONE)
   seconds    Int          @default(0)
   summary    String       @default("")
@@ -1430,6 +1442,7 @@ model WaCall {
   at         DateTime     @default(now())
 
   @@index([linkId, at])
+  @@index([state, dueAt])
 }
 
 /// What the AI did, for the activity list. Never holds message text.

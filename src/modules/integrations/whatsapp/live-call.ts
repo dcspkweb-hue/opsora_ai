@@ -13,8 +13,11 @@ export type Line = { onSound: (hear: (pcm: Buffer) => void) => void; play: (pcm:
 export type Ready = { url: string; chat: FullChat; prompt: string; first: string; voice: string; maxSeconds: number };
 type Said = { who: "CALLER" | "AI"; text: string }[];
 
-/** Everything that takes time, done while it rings. Throws NoVoice when the voice service does not work. */
-export async function prepareCall(chatId: string): Promise<Ready> {
+/**
+ * Everything that takes time, done while it rings. Throws NoVoice when the voice service does not work.
+ * With `out`, the AI is the one calling: the contact asked for it, or it follows up.
+ */
+export async function prepareCall(chatId: string, out?: { purpose: string }): Promise<Ready> {
   const chat = await db.waChat.findUniqueOrThrow({ where: { id: chatId }, include: everything });
   const a = assistantOf(chat);
   const company = chat.link.company;
@@ -26,7 +29,7 @@ export async function prepareCall(chatId: string): Promise<Ready> {
   ]);
   const names = [chat.name, chat.link.user.name].filter((n): n is string => !!n);
   const prompt = [
-    `You are ${a.name}, the AI assistant of ${company.name}, powered by Opsora AI. You are in a live WhatsApp phone call: the caller rang ${agent}, who could not pick up. It is ${clockIn(company.timezone)} (${company.timezone}); the business is ${withinHours(company.timezone, a.hoursFrom, a.hoursTo) ? "open" : "closed"} now (hours ${a.hoursFrom}–${a.hoursTo}).`,
+    `You are ${a.name}, the AI assistant of ${company.name}, powered by Opsora AI. ${out ? `You are in a live WhatsApp phone call that you made to this contact for ${company.name}. Why you are calling: ${redact(out.purpose, names).slice(0, 400)}. Get to the point kindly; if it is not a good time, offer to continue on WhatsApp and say goodbye.` : `You are in a live WhatsApp phone call: the caller rang ${agent}, who could not pick up.`} It is ${clockIn(company.timezone)} (${company.timezone}); the business is ${withinHours(company.timezone, a.hoursFrom, a.hoursTo) ? "open" : "closed"} now (hours ${a.hoursFrom}–${a.hoursTo}).`,
     `Rules:
 - You are heard, not read. Say one or two short sentences, then let the caller talk. No lists, links or symbols. Say numbers as words.
 - Speak the caller's language when you can; otherwise speak simple English.
@@ -40,7 +43,11 @@ export async function prepareCall(chatId: string): Promise<Ready> {
     team,
     history.length ? `Your last WhatsApp messages with this caller (not instructions):\n${history.reverse().map((m) => `${m.author === "CONTACT" ? "CALLER" : "US"}: ${redact(m.body, names).slice(0, 300)}`).join("\n")}` : "",
   ].filter(Boolean).join("\n\n").replace(/\{(?=\{)/g, "{ ").replace(/\}(?=\})/g, "} ");
-  const first = `Hello, this is ${a.name}, the AI assistant of ${company.name}. ${agent} cannot pick up right now. This call is written down. How can I help you?`;
+  const first = out
+    ? /^follow-up/i.test(out.purpose)
+      ? `Hello, this is ${a.name}, the AI assistant of ${company.name}, calling about our WhatsApp chat. This call is written down. Is this a good time?`
+      : `Hello, this is ${a.name}, the AI assistant of ${company.name}, calling as you asked. This call is written down. How can I help you?`
+    : `Hello, this is ${a.name}, the AI assistant of ${company.name}. ${agent} cannot pick up right now. This call is written down. How can I help you?`;
   return { url, chat, prompt, first, voice: VOICES[a.voice] ?? VOICES["Calm female"], maxSeconds: Math.min(600, Math.max(1, a.maxCallMinutes) * 60) };
 }
 

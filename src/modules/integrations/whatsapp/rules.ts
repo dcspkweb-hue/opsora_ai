@@ -103,7 +103,7 @@ export function parseReply(raw: string): { reply: string; handover: string | nul
   return { reply: text.replace(/^```\w*|```$/g, "").trim().slice(0, 1500), handover: null };
 }
 
-export const AGENT_TOOLS = ["create_ticket", "ticket_status", "request_leave", "my_tasks"] as const;
+export const AGENT_TOOLS = ["create_ticket", "ticket_status", "request_leave", "my_tasks", "call_contact"] as const;
 export type AgentTool = (typeof AGENT_TOOLS)[number];
 
 /** The model asked to use a tool: {"tool": "...", "args": {...}}. Null when it replied instead. */

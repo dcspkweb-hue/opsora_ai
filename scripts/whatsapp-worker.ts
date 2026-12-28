@@ -45,6 +45,7 @@ async function main() {
   const { aiReady } = await import("@/modules/integrations/whatsapp/ai");
   const { voiceReady } = await import("@/modules/integrations/whatsapp/voice");
   const { callDesk } = await import("@/modules/integrations/whatsapp/calls");
+  const { setCallsReady } = await import("@/modules/integrations/whatsapp/agent");
 
   // Live calls need the optional call library. Without it, missed calls still get a voice message.
   let voip: typeof import("baileys-voip") | null = null;
@@ -55,6 +56,7 @@ async function main() {
   }
   const desk = voip ? callDesk(voip, say) : null;
   const can = { ai: aiReady(), voice: voiceReady(), calls: !!desk && voiceReady() };
+  setCallsReady(can.calls);
 
   /** The library's own warnings, without the details, which hold numbers. */
   const logger = pino({ level: "warn" }, {
@@ -188,7 +190,8 @@ async function main() {
     await named(s, contacts, false);
   }
   async function called(s: Session, c: WACallEvent) {
-    if (c.isGroup) return;
+    // The AI's own calls are not someone calling in.
+    if (c.isGroup || desk?.placedByAi(c.id)) return;
     const phone = await phoneOf(s, c.callerPn, c.from, c.chatId);
     const known = s.calls.get(c.id);
     if (c.status === "offer") {
@@ -280,6 +283,21 @@ async function main() {
             answerSoon(m.chatId, m.messageId);
           }
     })().catch((e) => say("retry failed", { problem: reason(e) }));
+  }
+
+  // ---------- AI calls: asked for by a contact, or follow-ups ----------
+  let lastRing = 0;
+  function ringDue() {
+    if (!desk || !can.calls || Date.now() - lastRing < 10_000) return;
+    lastRing = Date.now();
+    void (async () => {
+      // A call that waited too long is no use any more.
+      await db.waCall.updateMany({ where: { state: "QUEUED", dueAt: { lt: new Date(Date.now() - 2 * 3_600_000) } }, data: { state: "DONE", missed: true, summary: "Not called: it waited too long" } });
+      const open = [...sessions.values()].filter((x) => x.open).map((x) => x.linkId);
+      if (!open.length) return;
+      const due = await db.waCall.findMany({ where: { state: "QUEUED", outgoing: true, linkId: { in: open }, dueAt: { lte: new Date() } }, orderBy: { dueAt: "asc" }, take: 4, select: { id: true, linkId: true } });
+      for (const c of due) void desk.ring(c.linkId, c.id).catch((e) => say("AI call failed", { problem: reason(e) }));
+    })().catch((e) => say("calls failed", { problem: reason(e) }));
   }
 
   // ---------- Follow-ups ----------
@@ -477,6 +495,7 @@ async function main() {
       await sendWaiting();
       retryFailed();
       followInBackground();
+      ringDue();
     } catch (e) {
       say("loop", { problem: reason(e) });
       await pause(5000);

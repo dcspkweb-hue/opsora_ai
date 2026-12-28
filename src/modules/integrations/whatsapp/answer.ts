@@ -2,7 +2,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { AiDown, complete, type Turn } from "./ai";
-import { runTool, staffOf, toolsText } from "./agent";
+import { canCall, runTool, staffOf, toolsText } from "./agent";
 import { FOLLOW_UP, QUIET_SECONDS, REPLIED, clockIn, minorHandover, parseReply, parseStep, redact, samePhone, sendsAlone, triggerWord, withinHours, type AnswerWhen, type Mode } from "./rules";
 import { listen, speak, voiceReady, type Sound } from "./voice";
 
@@ -27,7 +27,7 @@ export function assistantOf(chat: FullChat) {
     hoursFrom: a?.hoursFrom ?? "09:00",
     hoursTo: a?.hoursTo ?? "18:00",
     voice: a?.voice ?? "Calm female",
-    allowLiveCalls: a?.allowLiveCalls ?? false,
+    allowLiveCalls: a?.allowLiveCalls ?? true,
     maxCallMinutes: a?.maxCallMinutes ?? 5,
     teamAnswers: a?.teamAnswers ?? true,
   };
@@ -191,7 +191,8 @@ export async function answerContact(chatId: string, messageId: string) {
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
       // Tools that change something run only when the AI sends by itself: a draft waits for a person anyway.
       const canAct = alone(start);
-      const system = [promptOf(start, await teamContext(start)), toolsText(staff, canAct, today)].join("\n\n");
+      const calls = canCall(start, a.allowLiveCalls);
+      const system = [promptOf(start, await teamContext(start)), toolsText(staff, canAct, today, calls)].join("\n\n");
       const turns: Turn[] = [{ role: "system", content: system }, ...turnsOf(start, history.length ? history : [{ author: "CONTACT", body: words }])];
       const began = Date.now();
       let text = "";
@@ -202,7 +203,7 @@ export async function answerContact(chatId: string, messageId: string) {
         text = out.text;
         const call = last ? null : parseStep(out.text);
         if (!call) break;
-        const done = await runTool(start, staff, canAct, call.tool, call.args).catch((e: unknown) => ({ result: "That did not work: tell them the team will follow up.", note: undefined, done: `${call.tool}: error ${e instanceof Error ? e.message.slice(0, 80) : ""}` }));
+        const done = await runTool(start, staff, canAct, call.tool, call.args, calls).catch((e: unknown) => ({ result: "That did not work: tell them the team will follow up.", note: undefined, done: `${call.tool}: error ${e instanceof Error ? e.message.slice(0, 80) : ""}` }));
         // Shown in the chat right away, even if the contact writes again before the reply goes out.
         if (done.note) await db.waMessage.create({ data: { chatId, author: "SYSTEM", body: `${a.name} ${done.note}`, at: new Date() } });
         await logEvent({ linkId, chatId, kind: "TOOL", outcome: "DONE", detail: done.done, model });
@@ -285,7 +286,7 @@ export async function dueFollowUp(linkId: string): Promise<string | null> {
   const a = link.company.whatsappAssistant;
   if (!withinHours(link.company.timezone, a?.hoursFrom ?? "09:00", a?.hoursTo ?? "18:00")) return null;
   const now = Date.now();
-  const sent = await db.waEvent.findMany({ where: { linkId, kind: "FOLLOW_UP", outcome: "ANSWERED", at: { gt: new Date(now - 86_400_000) } }, orderBy: { at: "desc" }, select: { at: true } });
+  const sent = await db.waEvent.findMany({ where: { linkId, kind: "FOLLOW_UP", outcome: { in: ["ANSWERED", "CALLING"] }, at: { gt: new Date(now - 86_400_000) } }, orderBy: { at: "desc" }, select: { at: true } });
   if (sent.length >= FOLLOW_UP.perDay || (sent[0] && now - sent[0].at.getTime() < FOLLOW_UP.gapMs)) return null;
   const quiet = new Date(now - Math.max(1, link.followUpHours) * 3_600_000);
   const chats = await db.waChat.findMany({
@@ -338,9 +339,15 @@ If the conversation is clearly finished (they said thanks, bye or ok, or nothing
       await tx.waChat.update({ where: { id: chatId }, data: { followUps: now.link.maxFollowUps, lastFollowUpAt: at } });
       return "SKIPPED";
     }
+    // By call when the person wants that: the written follow-up goes out only if nobody answers.
+    if (now.link.callFollowUps && canCall(now, assistantOf(now).allowLiveCalls) && !(await tx.waCall.findFirst({ where: { chatId, outgoing: true, state: { in: ["QUEUED", "RINGING", "TALKING"] } }, select: { id: true } }))) {
+      await tx.waCall.create({ data: { companyId: now.companyId, linkId: now.linkId, chatId, byAi: true, outgoing: true, state: "QUEUED", dueAt: at, purpose: `Follow-up ${now.followUps + 1}: the contact went quiet. What you would have written: ${reply}`.slice(0, 500), fallback: reply } });
+      await tx.waChat.update({ where: { id: chatId }, data: { followUps: { increment: 1 }, lastFollowUpAt: at } });
+      return "CALLING";
+    }
     await tx.waMessage.create({ data: { chatId, author: "AI", body: reply, at, delivery: "PENDING" } });
     await tx.waChat.update({ where: { id: chatId }, data: { followUps: { increment: 1 }, lastFollowUpAt: at, lastMessageAt: at } });
     return "ANSWERED";
   });
-  await logEvent({ linkId: chat.linkId, chatId, kind: "FOLLOW_UP", outcome, detail: outcome === "SKIPPED" ? (reply ? "The chat changed meanwhile" : "The talk was over: no follow-up needed") : "", model, ms });
+  await logEvent({ linkId: chat.linkId, chatId, kind: "FOLLOW_UP", outcome, detail: outcome === "SKIPPED" ? (reply ? "The chat changed meanwhile" : "The talk was over: no follow-up needed") : outcome === "CALLING" ? "By AI call; a message follows if nobody answers" : "", model, ms });
 }
