@@ -18,6 +18,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     session?.role === "OWNER" || session?.role === "ADMIN";
 
   const isOwner = session?.role === "OWNER";
+  // Managers also get Integrations (for WhatsApp AI); biometric stays with owners and admins.
+  const isManager = canManage || session?.role === "MANAGER";
 
   return (
     <>
@@ -26,7 +28,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         title="Settings"
         subtitle="Company, branches, roles and integrations."
       />
-      <SettingsView canManage={canManage} isOwner={isOwner} initialTab={typeof tab === "string" ? tab : undefined} initialWhatsApp={typeof whatsapp === "string" ? whatsapp : undefined} />
+      <SettingsView canManage={canManage} isManager={isManager} isOwner={isOwner} initialTab={typeof tab === "string" ? tab : undefined} initialWhatsApp={typeof whatsapp === "string" ? whatsapp : undefined} />
     </>
   );
 }

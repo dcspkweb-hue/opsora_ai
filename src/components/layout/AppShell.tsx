@@ -12,6 +12,7 @@ import { Sidebar } from "./Sidebar";
 import { CommandSearch } from "./CommandSearch";
 import { NotificationBell } from "./NotificationBell";
 import { FeatureFlagsProvider, useFeatureFlags } from "./FeatureFlags";
+import { ClockButton, WhatsAppButton } from "./HeaderActions";
 
 /** Every role can ask Ora (it only sees what that role may see) while the company has it switched on. */
 function useCanAskOra() {
@@ -64,6 +65,8 @@ function Shell({ children, user }: { children: ReactNode; user: ReactNode }) {
             </button>
             <CommandSearch />
             <div className="ml-auto flex items-center gap-2">
+              <ClockButton />
+              <WhatsAppButton />
               <div className="hidden sm:block">
                 <Button variant="glass" onClick={() => setTour(true)} className="h-11 px-4">
                   <Compass size={16} /> App Tour
