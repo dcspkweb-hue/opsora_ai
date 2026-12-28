@@ -97,7 +97,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
   }
 
   const list = (
-    <div className={cn("flex min-h-0 flex-col", openId && "hidden lg:flex")}>
+    <div className={cn("flex min-h-0 min-w-0 flex-col", openId && "hidden lg:flex")}>
       <Tabs
         value={filter}
         onChange={(v) => setFilter(v)}
@@ -147,7 +147,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
   );
 
   const detail = chat && openId ? (
-    <div className="flex min-h-[520px] flex-col rounded-3xl border border-white/10 bg-white/[0.02]">
+    <div className="flex min-h-[520px] min-w-0 flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.02]">
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
         <button type="button" onClick={() => { setOpenId(null); setChat(null); }} className="grid size-8 place-items-center rounded-full hover:bg-white/10 lg:hidden" aria-label="Back to chats">
           <ArrowLeft size={16} />
@@ -161,7 +161,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
           value={chat.aiMode ?? ""}
           disabled={busy}
           onChange={(e) => void act({ aiMode: e.target.value === "" ? null : e.target.value }, "Chat setting saved")}
-          className="h-9 w-auto py-1 text-xs"
+          className="h-9 w-auto max-w-full py-1 text-xs"
         >
           <option value="">Default ({modeLabel[chat.linkMode]})</option>
           <option value="AUTO">AI answers</option>
@@ -183,16 +183,17 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
       <div ref={scroller} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" style={{ maxHeight: 440 }}>
         {chat.messages.map((m) =>
           m.author === "SYSTEM" ? (
-            <div key={m.id} className="flex justify-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] text-white/70">
-                {m.body.startsWith("Missed") ? <PhoneMissed size={11} /> : <Sparkles size={11} />} {m.body} · {clock(m.at)}
+            <div key={m.id} className="flex justify-center px-2">
+              <span className="inline-flex max-w-full items-start gap-1.5 rounded-2xl bg-white/10 px-3 py-1 text-center text-[11px] text-white/70 [overflow-wrap:anywhere]">
+                {m.body.startsWith("Missed") ? <PhoneMissed size={11} className="mt-0.5 shrink-0" /> : <Sparkles size={11} className="mt-0.5 shrink-0" />}
+                <span className="min-w-0">{m.body} · {clock(m.at)}</span>
               </span>
             </div>
           ) : (
             <div key={m.id} className={cn("flex", m.author === "CONTACT" ? "justify-start" : "justify-end")}>
               <div
                 className={cn(
-                  "max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-sm",
+                  "min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-sm sm:max-w-[75%]",
                   m.author === "CONTACT" ? "rounded-bl-md bg-white/10 text-white" : m.author === "AI" ? "rounded-br-md bg-gold-400/20 text-white ring-1 ring-gold-400/30" : "rounded-br-md bg-emerald-600 text-[#fffdf9]",
                 )}
               >
@@ -204,7 +205,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
                 {m.hasVoice && (
                   <audio controls preload="none" src={`${WA}/messages/${m.id}/voice`} className="mb-1 h-8 w-56 max-w-full" />
                 )}
-                <span className="whitespace-pre-wrap break-words">{m.body.replace(/^Voice message: /, "")}</span>
+                <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body.replace(/^Voice message: /, "")}</span>
                 <span className={cn("mt-1 flex items-center justify-end gap-1 text-[10px]", m.author === "PERSON" ? "text-[#fffdf9]/75" : "text-white/50")}>
                   {m.hasVoice && <Mic size={10} />}
                   {clock(m.at)}
@@ -251,15 +252,15 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
           }}
           placeholder={chat.canSend ? "Write a reply… (the AI pauses here while you talk)" : "Your phone is not connected, so you can't reply from here"}
           disabled={!chat.canSend || busy}
-          className="min-h-11 flex-1 text-sm"
+          className="min-h-11 min-w-0 flex-1 text-sm"
           rows={1}
         />
-        <Button variant="gold" type="submit" disabled={!chat.canSend || busy || !text.trim()} className="h-11 px-4" aria-label="Send">
+        <Button variant="gold" type="submit" disabled={!chat.canSend || busy || !text.trim()} className="h-11 shrink-0 px-4" aria-label="Send">
           <Send size={15} />
         </Button>
       </form>
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 text-[11px] text-white/55">
-        <span>{chat.noFollowUps ? "No follow-ups: the contact asked not to be messaged." : chat.followUps ? `${chat.followUps} follow-up${chat.followUps === 1 ? "" : "s"} sent since their last message.` : "Follow-ups follow your settings."}</span>
+        <span className="min-w-0">{chat.noFollowUps ? "No follow-ups: the contact asked not to be messaged." : chat.followUps ? `${chat.followUps} follow-up${chat.followUps === 1 ? "" : "s"} sent since their last message.` : "Follow-ups follow your settings."}</span>
         <button type="button" className="font-semibold text-gold-700 hover:underline" disabled={busy} onClick={() => void act({ noFollowUps: !chat.noFollowUps }, chat.noFollowUps ? "Follow-ups allowed again" : "Follow-ups stopped for this chat")}>
           {chat.noFollowUps ? "Allow follow-ups" : "Stop follow-ups"}
         </button>
@@ -276,7 +277,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
   );
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(300px,390px)_1fr]">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
       {list}
       {detail}
     </div>

@@ -101,7 +101,7 @@ export function WhatsAppIntegration({ initialView }: { initialView?: string }) {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Status strip */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatusTile icon={<Smartphone size={16} />} label="Your phone" tone={connected ? "good" : status === "OFF" ? "idle" : "warn"} value={statusText[status]} hint={connected && data.link?.number ? `${data.link.number}` : data.link?.problem || undefined} />

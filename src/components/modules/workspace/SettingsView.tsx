@@ -1747,7 +1747,7 @@ export function SettingsView({
           </div>
 
           {whatsappOpen && (
-            <div id="whatsapp-details">
+            <div id="whatsapp-details" className="min-w-0">
               <GlassCard title="WhatsApp AI" icon={<MessageCircle size={15} />} action={<Badge tone="green">ElevenLabs voice</Badge>}>
                 <WhatsAppIntegration initialView={initialWhatsApp} />
               </GlassCard>
