@@ -56,7 +56,9 @@ export async function unanswered(linkId: string, since: Date, retry = false) {
   const link = await db.whatsAppLink.findUnique({ where: { id: linkId }, select: { number: true, aiMode: true } });
   if (!link?.number || link.aiMode === "OFF") return [];
   const chats = await db.waChat.findMany({
-    where: { linkId, number: link.number, draft: null, handover: null, contactWrote: true, lastMessageAt: { gte: from }, NOT: { aiMode: "OFF" } },
+    where: { linkId, number: link.number, draft: null, handover: null, contactWrote: true, lastMessageAt: { gte: from },
+      // Chats that follow the link (null) count too: a plain NOT would leave them out.
+      OR: [{ aiMode: null }, { aiMode: { not: "OFF" } }] },
     select: { id: true, messages: { where: { author: { not: "SYSTEM" } }, orderBy: { at: "desc" }, take: 1, select: { id: true, author: true, at: true } } },
   });
   const waiting = chats.flatMap((c) => (c.messages[0]?.author === "CONTACT" && c.messages[0].at >= from ? [{ chatId: c.id, messageId: c.messages[0].id }] : []));
