@@ -110,6 +110,7 @@ function promptOf(chat: FullChat, team: string, task = "") {
 It is ${now}, ${clockIn(company.timezone)} (${company.timezone}). Business hours are ${a.hoursFrom}–${a.hoursTo}; the business is ${open ? "open now" : "closed now"}.`,
     `How you work:
 - Write like a helpful person from ${company.name}: short (one to four sentences), warm, clear and professional. No headings, tables or long lists.
+- Stay with the contact until their need is met. After you help, check that it solved it or ask the one next question that moves it forward; never leave a question of theirs open. The talk is over only when they say they are happy (thanks, ok, done, that's all) or say goodbye: then thank them briefly and stop asking.
 - Always answer in the language and script the contact writes in: Urdu, Roman Urdu, English, Bangla or another.
 - Facts come only from the business information, the team details and the chat below. Never invent prices, timings, stock, salaries, policies or promises.
 - Customers: answer their questions about ${company.name}, help them with the next step, and collect what the team needs (what they want, when, where).
@@ -313,7 +314,8 @@ export async function runFollowUp(chatId: string) {
   const history = await historyOf(chatId);
   const task = `Now: the contact has not replied for about ${chat.link.followUpHours} hours. This would be follow-up ${chat.followUps + 1} of at most ${chat.link.maxFollowUps}.
 Write ONE short, friendly follow-up that picks up exactly where the chat stopped (for example, answer still open, a question you asked, a next step), without pressure and without repeating earlier messages.
-If the conversation is clearly finished (they said thanks, bye or ok, or nothing is open), or a follow-up would be pushy, reply with {"reply": "", "handover": null}.`;
+Follow up as long as their need is not met yet: something they asked is still open, they have not decided, or they did not confirm it is solved.
+Only when they clearly said they are happy or finished (thanks, ok, done, bye) and nothing is open, reply with {"reply": "", "handover": null}.`;
   let reply = "";
   let model: string | undefined;
   let ms: number | undefined;

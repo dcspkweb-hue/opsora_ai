@@ -1338,7 +1338,7 @@ model WhatsAppLink {
   followUps       Boolean       @default(true)
   /// Follow-ups go out as an AI call first; a text follows when nobody answers.
   callFollowUps   Boolean       @default(true)
-  followUpHours   Int           @default(24)
+  followUpHours   Int           @default(48)
   maxFollowUps    Int           @default(2)
   updatedAt       DateTime      @updatedAt
   keys            WhatsAppKey[]

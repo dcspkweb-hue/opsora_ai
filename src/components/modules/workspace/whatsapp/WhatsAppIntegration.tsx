@@ -13,7 +13,7 @@ type View = "connection" | "inbox" | "behaviour" | "assistant" | "calls" | "acti
 type LinkSettings = NonNullable<WhatsAppState["link"]>["settings"];
 type Assistant = WhatsAppState["assistant"];
 
-const defaults: LinkSettings = { aiMode: "AUTO", historyAi: true, voiceReplies: true, missedCallVoice: true, liveCalls: true, ringSeconds: 20, followUps: true, followUpHours: 24, maxFollowUps: 2, callFollowUps: true };
+const defaults: LinkSettings = { aiMode: "AUTO", historyAi: true, voiceReplies: true, missedCallVoice: true, liveCalls: true, ringSeconds: 20, followUps: true, followUpHours: 48, maxFollowUps: 2, callFollowUps: true };
 const busyStates = new Set(["WAITING", "SCAN", "RECONNECTING", "STOPPING"]);
 
 /** Settings → Integrations → WhatsApp: link a phone by QR code, and everything the AI does on it. */
