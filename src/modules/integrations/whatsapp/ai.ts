@@ -24,7 +24,7 @@ const restUntil = new Map<string, number>();
 export async function complete(messages: Turn[], budgetMs = 60_000): Promise<{ text: string; model: string; ms: number }> {
   const began = Date.now();
   const list = models().sort((a, b) => (restUntil.get(a.model) ?? 0) - (restUntil.get(b.model) ?? 0));
-  if (!list.length) throw new AiDown("the AI is not set up (no GROQ_API_KEY or OPENROUTER_API_KEY on the WhatsApp worker)");
+  if (!list.length) throw new AiDown("the AI service is not connected yet");
   for (const { provider, model } of list) {
     const left = budgetMs - (Date.now() - began);
     if (left < 3000) break;

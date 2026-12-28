@@ -63,10 +63,10 @@ export async function unanswered(linkId: string, since: Date, retry = false) {
   });
   const waiting = chats.flatMap((c) => (c.messages[0]?.author === "CONTACT" && c.messages[0].at >= from ? [{ chatId: c.id, messageId: c.messages[0].id }] : []));
   if (!retry || !waiting.length) return waiting;
-  const failures = await db.waEvent.findMany({ where: { linkId, chatId: { in: waiting.map((w) => w.chatId) }, outcome: "FAILED", at: { gt: new Date(Date.now() - 3_600_000) } }, select: { chatId: true, at: true } });
+  const failures = await db.waEvent.findMany({ where: { linkId, chatId: { in: waiting.map((w) => w.chatId) }, outcome: "FAILED", at: { gte: from } }, select: { chatId: true, at: true } });
   return waiting.filter((w) => {
     const mine = failures.filter((f) => f.chatId === w.chatId);
-    return mine.length > 0 && mine.length < 3 && mine.every((f) => f.at.getTime() < Date.now() - 2 * 60_000);
+    return mine.length > 0 && mine.filter((f) => f.at.getTime() > Date.now() - 3_600_000).length < 3 && mine.every((f) => f.at.getTime() < Date.now() - 2 * 60_000);
   });
 }
 

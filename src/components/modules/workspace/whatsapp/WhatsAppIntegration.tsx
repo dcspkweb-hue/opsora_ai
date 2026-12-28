@@ -105,7 +105,7 @@ export function WhatsAppIntegration({ initialView }: { initialView?: string }) {
       {/* Status strip */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatusTile icon={<Smartphone size={16} />} label="Your phone" tone={connected ? "good" : status === "OFF" ? "idle" : "warn"} value={statusText[status]} hint={connected && data.link?.number ? `${data.link.number}` : data.link?.problem || undefined} />
-        <StatusTile icon={<Server size={16} />} label="WhatsApp worker" tone={data.server.online ? "good" : "bad"} value={data.server.online ? "Online" : "Offline"} hint={data.server.online ? [data.server.ai && "AI", data.server.voice && "Voice", data.server.calls && "Live calls"].filter(Boolean).join(" · ") || "No AI keys yet" : "Start it with npm run whatsapp"} />
+        <StatusTile icon={<Server size={16} />} label="WhatsApp worker" tone={data.server.online ? "good" : "bad"} value={data.server.online ? "Online" : "Offline"} hint={data.server.online ? [data.server.ai && "AI", data.server.voice && "Voice", data.server.calls && "Live calls"].filter(Boolean).join(" · ") || "No AI keys yet" : "Waiting for the server to come online"} />
         <StatusTile icon={<MessageCircle size={16} />} label="Chats" tone="idle" value={String(data.stats.chats)} hint={data.stats.unread ? `${data.stats.unread} unread` : "All read"} />
         <StatusTile icon={<Sparkles size={16} />} label="Waiting for you" tone={data.stats.needsYou ? "bad" : data.stats.drafts ? "warn" : "good"} value={String(data.stats.needsYou + data.stats.drafts)} hint={`${data.stats.needsYou} need you · ${data.stats.drafts} drafts`} />
       </div>
@@ -150,7 +150,7 @@ function Connection({ data, busy, onLink, onUnlink }: { data: WhatsAppState; bus
             <AlertTriangle size={18} className="mt-0.5 shrink-0 text-gold-700" />
             <div>
               <b>The WhatsApp worker is offline.</b>
-              <p className="mt-1 text-white/70">WhatsApp needs one always-on process to hold the connection. Ask your administrator to run <code className="rounded bg-white/10 px-1">npm run whatsapp</code> (a Railway service, a VPS or an office PC) with the same database. Linking starts as soon as it is online.</p>
+              <p className="mt-1 text-white/70">WhatsApp needs one always-on process to hold the connection. It runs on the Opsora server and starts by itself after an update, usually within a minute. Linking starts as soon as it is online. If it stays offline, ask your administrator to check the server settings.</p>
             </div>
           </div>
         )}
