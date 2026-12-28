@@ -100,6 +100,12 @@ export function parseReply(raw: string): { reply: string; handover: string | nul
 }
 
 /** A hand-over reason a person reads: short, and without the replied marker. */
+/** A hand-over reason that is only an ordinary question, not something a person must handle. */
+export function minorHandover(reason: string): boolean {
+  if (/complain|refund|pay|money|salary|hr\b|legal|lawyer|negotiat|emergenc|urgent|person|human|manager|owner|staff|call|angry|threat|stop/i.test(reason)) return false;
+  return /general|info|inquir|enquir|question|greet|hello|help|request|unclear|unknown|don'?t know|not sure|clarif/i.test(reason);
+}
+
 export const needsYou = (handover: string | null | undefined) => (handover && handover !== REPLIED ? handover : null);
 
 /** The contact asked not to be written to any more (English, Urdu / Roman Urdu, Bangla). */

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPhone, maskPhone, needsYou, parseReply, redact, REPLIED, samePhone, saysStop, sendsAlone, triggerWord, withinHours } from "../src/modules/integrations/whatsapp/rules";
+import { cleanPhone, maskPhone, minorHandover, needsYou, parseReply, redact, REPLIED, samePhone, saysStop, sendsAlone, triggerWord, withinHours } from "../src/modules/integrations/whatsapp/rules";
 
 const at = (iso: string) => new Date(iso);
 
@@ -59,4 +59,9 @@ test("the replied marker is never shown as a reason", () => {
   assert.equal(needsYou(REPLIED), null);
   assert.equal(needsYou("refund"), "refund");
   assert.equal(needsYou(null), null);
+});
+
+test("minorHandover keeps plain questions with the AI and serious ones with a person", () => {
+  for (const r of ["info request", "general inquiry", "greeting", "needs help", "unclear request", "asked a question"]) assert.equal(minorHandover(r), true, r);
+  for (const r of ["refund request", "complaint about service", "asked for a person", "salary question", "urgent help", "legal question", "payment issue"]) assert.equal(minorHandover(r), false, r);
 });
