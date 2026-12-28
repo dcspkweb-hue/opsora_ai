@@ -250,7 +250,7 @@ export function WhatsAppInbox({ connected, counts }: { connected: boolean; count
               void send(text);
             }
           }}
-          placeholder={chat.canSend ? "Write a reply… (the AI pauses here while you talk)" : "Your phone is not connected, so you can't reply from here"}
+          placeholder={chat.canSend ? "Write a reply… (the AI takes over again right after)" : "Your phone is not connected, so you can't reply from here"}
           disabled={!chat.canSend || busy}
           className="min-h-11 min-w-0 flex-1 text-sm"
           rows={1}

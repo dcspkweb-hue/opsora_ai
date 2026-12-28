@@ -2,7 +2,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { AiDown, complete, type Turn } from "./ai";
-import { FOLLOW_UP, QUIET_MINUTES, REPLIED, clockIn, parseReply, redact, samePhone, sendsAlone, triggerWord, withinHours, type AnswerWhen, type Mode } from "./rules";
+import { FOLLOW_UP, QUIET_SECONDS, REPLIED, clockIn, parseReply, redact, samePhone, sendsAlone, triggerWord, withinHours, type AnswerWhen, type Mode } from "./rules";
 import { listen, speak, voiceReady, type Sound } from "./voice";
 
 export type { Sound };
@@ -40,7 +40,7 @@ export const logEvent = (data: { linkId: string; chatId?: string; kind: string; 
   db.waEvent.create({ data: { ...data, detail: (data.detail ?? "").slice(0, 300) } }).catch(() => undefined);
 
 /** A person wrote here a moment ago. */
-const personIsHere = (chatId: string) => db.waMessage.findFirst({ where: { chatId, author: "PERSON", at: { gt: new Date(Date.now() - QUIET_MINUTES * 60_000) } }, select: { id: true } });
+const personIsHere = (chatId: string) => db.waMessage.findFirst({ where: { chatId, author: "PERSON", at: { gt: new Date(Date.now() - QUIET_SECONDS * 1000) } }, select: { id: true } });
 
 /** The last messages of a chat, oldest first. Only what really went through WhatsApp. */
 const historyOf = async (chatId: string) =>

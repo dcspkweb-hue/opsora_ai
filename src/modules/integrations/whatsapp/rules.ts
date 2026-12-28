@@ -13,8 +13,8 @@ export const VOICE_NAMES = Object.keys(VOICES);
 
 /** How far back old chats are brought in when a phone is linked. */
 export const HISTORY = { days: 90, chats: 200, messages: 50 };
-/** After a person replied, the AI stays quiet in that chat for this long. */
-export const QUIET_MINUTES = 10;
+/** After a person replied, the AI waits only this long before it takes the chat back (the owner wants it to). */
+export const QUIET_SECONDS = 3;
 /** Marks a chat where a person replied (not a request for help). */
 export const REPLIED = "__replied__";
 /** AI answers that could not be sent in time are dropped: a late answer confuses more than it helps. */

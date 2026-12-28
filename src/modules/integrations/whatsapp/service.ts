@@ -140,7 +140,7 @@ export async function updateLinkSettings(s: Session, input: z.infer<typeof linkS
   // before the phone was linked. Chats the person set by hand to drafts or answers are left alone.
   if (input.historyAi !== undefined && before && input.historyAi !== before.historyAi && link.connectedAt) {
     await db.$executeRaw`UPDATE "WaChat" c SET "aiMode" = ${input.historyAi ? null : "OFF"}::"WaAiMode"
-      WHERE c."linkId" = ${link.id} AND c."aiMode" ${input.historyAi ? Prisma.sql`= OFF` : Prisma.sql`IS NULL`}
+      WHERE c."linkId" = ${link.id} AND c."aiMode" ${input.historyAi ? Prisma.sql`= 'OFF'::"WaAiMode"` : Prisma.sql`IS NULL`}
       AND EXISTS (SELECT 1 FROM "WaMessage" m WHERE m."chatId" = c."id" AND m."at" < ${link.connectedAt})`;
   }
   return { ok: true };

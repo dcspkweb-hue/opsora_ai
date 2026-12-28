@@ -1326,7 +1326,7 @@ model WhatsAppLink {
   number          String?
   connectedAt     DateTime?
   aiMode          WaAiMode      @default(DRAFT)
-  historyAi       Boolean       @default(false)
+  historyAi       Boolean       @default(true)
   voiceReplies    Boolean       @default(true)
   missedCallVoice Boolean       @default(true)
   liveCalls       Boolean       @default(false)
