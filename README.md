@@ -75,3 +75,23 @@ The full architecture, folder rules and design tokens are in **[docs/ARCHITECTUR
 
 ---
 Technology. Creativity. Innovation. · © Dream Cyber Security (Private)Pvt Limited
+
+## WhatsApp AI worker
+
+Settings → Integrations → WhatsApp AI lets managers link their WhatsApp by QR code. The AI answers messages (drafts or by itself), follows up, replies to voice notes and missed calls with an ElevenLabs voice, and can pick up calls.
+
+WhatsApp needs one always-on process, separate from the web app (Vercel can't hold the connection):
+
+```bash
+npm run whatsapp
+```
+
+Run it as its own Railway service (start command `npm run whatsapp`), a VPS or an office PC. Only one runs per database; a second one waits and takes over.
+
+| Variable | Where | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | worker | The **same** database as the site people use to link their phone |
+| `WHATSAPP_SECRET` | worker only | 32+ random characters; seals the WhatsApp logins. Never on Vercel |
+| `ELEVENLABS_API_KEY` | worker | Text to Speech, Speech to Text, and ElevenLabs Agents (read + write) for live calls |
+| `GROQ_API_KEY` / `OPENROUTER_API_KEY` | worker | Free models write the replies |
+| `ELEVENLABS_CALL_LLM`, `ELEVENLABS_CALL_LANGUAGE` | worker, optional | Defaults `gemini-2.5-flash`, `en` |

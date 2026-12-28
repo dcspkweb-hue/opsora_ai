@@ -171,6 +171,8 @@ model Company {
   defaultWorkScheduleId     String?
   defaultWorkSchedule       WorkSchedule?              @relation("CompanyDefaultWorkSchedule", fields: [defaultWorkScheduleId], references: [id], onDelete: SetNull)
   attendancePolicies        AttendancePolicy[]
+  whatsappAssistant         WhatsAppAssistant?
+  whatsappLinks             WhatsAppLink[]
   defaultAttendancePolicyId String?
   defaultAttendancePolicy   AttendancePolicy?          @relation("CompanyDefaultAttendancePolicy", fields: [defaultAttendancePolicyId], references: [id], onDelete: SetNull)
 }
@@ -244,6 +246,7 @@ model User {
   ticketsAssigned              Ticket[]              @relation("TicketAssignee")
   ticketComments               TicketComment[]       @relation("TicketCommentAuthor")
   resolvedAttendanceExceptions AttendanceException[]
+  whatsappLinks                WhatsAppLink[]
 
   createdAt DateTime @default(now())
 
@@ -1234,4 +1237,199 @@ model TicketComment {
   createdAt DateTime @default(now())
 
   @@index([ticketId, createdAt])
+}
+
+// ---------- WhatsApp AI (Settings → Integrations → WhatsApp) ----------
+// The app and the WhatsApp worker (`npm run whatsapp`, always on) meet only in these tables.
+
+enum WaLinkStatus {
+  OFF
+  WAITING // the user asked for a QR code; the worker has not picked it up yet
+  SCAN // a QR code is waiting to be scanned
+  CONNECTED
+  RECONNECTING
+  STOPPING // the user asked to unlink; the worker logs the phone out
+}
+
+enum WaAiMode {
+  OFF
+  DRAFT // the AI writes a draft, a person sends it
+  AUTO // the AI answers by itself
+}
+
+enum WaAnswerWhen {
+  ALWAYS
+  AFTER_HOURS
+}
+
+enum WaAuthor {
+  CONTACT
+  PERSON
+  AI
+  SYSTEM
+}
+
+enum WaDelivery {
+  HELD // waiting for its voice
+  PENDING
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum WaCallState {
+  RINGING
+  TALKING
+  DONE
+}
+
+/// One row: the worker that holds the WhatsApp connections, and what it can do.
+model WhatsAppServer {
+  id       Int      @id
+  instance String
+  seenAt   DateTime
+  ai       Boolean  @default(false)
+  voice    Boolean  @default(false)
+  calls    Boolean  @default(false)
+}
+
+/// The company's AI assistant on WhatsApp. Set by owners and admins.
+model WhatsAppAssistant {
+  companyId      String       @id
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name           String       @default("Ora")
+  about          String       @default("")
+  instructions   String       @default("")
+  handoverWords  String       @default("complaint, refund, lawyer, manager, urgent")
+  answerWhen     WaAnswerWhen @default(ALWAYS)
+  hoursFrom      String       @default("09:00")
+  hoursTo        String       @default("18:00")
+  voice          String       @default("Calm female")
+  allowLiveCalls Boolean      @default(false)
+  maxCallMinutes Int          @default(5)
+  teamAnswers    Boolean      @default(true)
+  updatedAt      DateTime     @updatedAt
+}
+
+/// One person's phone, linked by scanning a QR code. Its chats are private to that person.
+model WhatsAppLink {
+  id              String        @id @default(cuid())
+  companyId       String
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status          WaLinkStatus  @default(OFF)
+  qr              String?
+  problem         String        @default("")
+  number          String?
+  connectedAt     DateTime?
+  aiMode          WaAiMode      @default(DRAFT)
+  historyAi       Boolean       @default(false)
+  voiceReplies    Boolean       @default(true)
+  missedCallVoice Boolean       @default(true)
+  liveCalls       Boolean       @default(false)
+  ringSeconds     Int           @default(20)
+  followUps       Boolean       @default(false)
+  followUpHours   Int           @default(24)
+  maxFollowUps    Int           @default(2)
+  updatedAt       DateTime      @updatedAt
+  keys            WhatsAppKey[]
+  chats           WaChat[]
+  calls           WaCall[]
+  events          WaEvent[]
+
+  @@unique([companyId, userId])
+  @@index([status])
+  @@index([number])
+}
+
+/// The WhatsApp login of a link, sealed with WHATSAPP_SECRET (AES-256-GCM). Only the worker reads it.
+model WhatsAppKey {
+  linkId String
+  link   WhatsAppLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  name   String
+  value  Bytes
+
+  @@id([linkId, name])
+}
+
+model WaChat {
+  id             String       @id @default(cuid())
+  companyId      String
+  linkId         String
+  link           WhatsAppLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// The linked number this chat belongs to: a new number starts new chats.
+  number         String
+  phone          String
+  name           String       @default("")
+  /// Overrides the link's mode for this chat. Null follows the link.
+  aiMode         WaAiMode?
+  /// Why the AI stopped and a person is needed. Null when nobody is needed.
+  handover       String?
+  draft          String?
+  unread         Int          @default(0)
+  contactWrote   Boolean      @default(false)
+  followUps      Int          @default(0)
+  lastFollowUpAt DateTime?
+  noFollowUps    Boolean      @default(false)
+  lastMessageAt  DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  messages       WaMessage[]
+  calls          WaCall[]
+
+  @@unique([linkId, number, phone])
+  @@index([linkId, lastMessageAt])
+}
+
+model WaMessage {
+  id        String      @id @default(cuid())
+  chatId    String
+  chat      WaChat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  waId      String?
+  author    WaAuthor
+  body      String
+  at        DateTime    @default(now())
+  delivery  WaDelivery?
+  voice     Bytes?
+  voiceMime String?
+
+  @@unique([chatId, waId])
+  @@index([chatId, at])
+  @@index([delivery])
+}
+
+model WaCall {
+  id         String       @id @default(cuid())
+  companyId  String
+  linkId     String
+  link       WhatsAppLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  chatId     String
+  chat       WaChat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  missed     Boolean      @default(false)
+  byAi       Boolean      @default(false)
+  state      WaCallState  @default(DONE)
+  seconds    Int          @default(0)
+  summary    String       @default("")
+  transcript Json         @default("[]")
+  at         DateTime     @default(now())
+
+  @@index([linkId, at])
+}
+
+/// What the AI did, for the activity list. Never holds message text.
+model WaEvent {
+  id      String       @id @default(cuid())
+  linkId  String
+  link    WhatsAppLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  chatId  String?
+  kind    String // TEXT | VOICE | CALL | MISSED_CALL
+  outcome String // ANSWERED | DRAFTED | HANDED_OVER | SKIPPED | FAILED
+  detail  String       @default("")
+  model   String?
+  ms      Int?
+  at      DateTime     @default(now())
+
+  @@index([linkId, at])
 }

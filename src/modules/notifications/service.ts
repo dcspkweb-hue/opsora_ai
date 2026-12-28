@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { hasFeature, type Session } from "@/server/auth/session";
 import { unreadTotal } from "@/modules/chat/service";
 import { scopeLocationIds } from "@/server/auth/scope";
+import { whatsappWaiting } from "@/modules/integrations/whatsapp/service";
 
 export type AppNotification = {
   id: string;
@@ -72,6 +73,13 @@ export async function getNotifications(session: Session): Promise<AppNotificatio
     console.error("work notifications failed", err);
     return [] as AppNotification[];
   })));
+
+  // Managers and up: WhatsApp chats where the AI needs them, and drafts to approve. Fail soft, like above.
+  if (role !== "EMPLOYEE" && hasFeature(session, "whatsapp")) {
+    const wa = await whatsappWaiting(session).catch(() => null);
+    if (wa?.needs) out.push({ id: `whatsapp-needs-${wa.needs}`, level: "high", title: `${plural(wa.needs, "WhatsApp chat")} need${wa.needs === 1 ? "s" : ""} you`, detail: "The AI handed these over to you.", href: "/settings?tab=integrations&whatsapp=inbox", createdAt: (wa.at ?? now).toISOString() });
+    if (wa?.drafts) out.push({ id: `whatsapp-drafts-${wa.drafts}`, level: "medium", title: `${plural(wa.drafts, "WhatsApp draft")} to approve`, detail: "The AI wrote replies for you to check and send.", href: "/settings?tab=integrations&whatsapp=inbox", createdAt: now.toISOString() });
+  }
 
   // Everyone: latest announcements (last 3 days) the user can see.
   const loc = role === "EMPLOYEE" ? (await db.employee.findFirst({ where: { id: employeeId ?? "", companyId }, select: { locationId: true } }))?.locationId ?? null : undefined;

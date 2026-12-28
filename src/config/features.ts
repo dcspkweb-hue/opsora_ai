@@ -14,6 +14,7 @@ export const features = [
   { key: "chat", label: "Team chat", description: "One-to-one and group conversations inside the company.", href: "/chat" },
   { key: "tickets", label: "Tickets", description: "Raise requests, assign an owner and track them to done.", href: "/tickets" },
   { key: "automations", label: "Automations", description: "Rules that act on attendance and leave for you.", href: "/automations" },
+  { key: "whatsapp", label: "WhatsApp AI", description: "Link WhatsApp, let the AI answer messages, follow up and take calls.", href: null },
   { key: "ora", label: "Ora AI assistant", description: "The Ask Ora panel and its suggested actions.", href: null },
 ] as const;
 
@@ -54,6 +55,7 @@ const apiPrefixes: [string, FeatureKey][] = [
   ["/api/v1/tasks", "tasks"],
   ["/api/v1/chat", "chat"],
   ["/api/v1/tickets", "tickets"],
+  ["/api/v1/integrations/whatsapp", "whatsapp"],
 ];
 
 export function featureForApiPath(pathname: string): FeatureKey | null {

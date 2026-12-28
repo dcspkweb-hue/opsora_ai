@@ -9,7 +9,7 @@ export const instant = false;
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const session = await getSession();
-  const { tab } = await searchParams;
+  const { tab, whatsapp } = await searchParams;
 
   // const canManage =
   //   session?.role === "OWNER" || session?.role === "ADMIN";
@@ -26,7 +26,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         title="Settings"
         subtitle="Company, branches, roles and integrations."
       />
-      <SettingsView canManage={canManage} isOwner={isOwner} initialTab={typeof tab === "string" ? tab : undefined} />
+      <SettingsView canManage={canManage} isOwner={isOwner} initialTab={typeof tab === "string" ? tab : undefined} initialWhatsApp={typeof whatsapp === "string" ? whatsapp : undefined} />
     </>
   );
 }

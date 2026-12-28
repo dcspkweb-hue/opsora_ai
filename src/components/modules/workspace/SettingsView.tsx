@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Fingerprint,
   Power,
+  MessageCircle,
 } from "lucide-react";
 
 import { brand } from "@/config/brand";
@@ -33,6 +34,7 @@ import {
 import { BiometricSettings } from "./BiometricSettings";
 import { FeatureSettings } from "./FeatureSettings";
 import { AttendanceSettings } from "./AttendanceSettings";
+import { WhatsAppIntegration } from "./whatsapp/WhatsAppIntegration";
 
 const tabs = [
   { id: "company", label: "Company" },
@@ -156,7 +158,6 @@ const matrix: Record<string, boolean[]> = {
 };
 
 const integrations = [
-  { name: "WhatsApp Business", desc: "Briefs, reminders and approvals" },
   { name: "ZKTeco biometric", desc: "Sync existing attendance machines" },
   { name: "Google Workspace", desc: "Single sign-on and calendars" },
   { name: "QuickBooks / Odoo", desc: "Payroll journal export" },
@@ -168,10 +169,13 @@ export function SettingsView({
   canManage,
   isOwner,
   initialTab,
+  initialWhatsApp,
 }: {
   canManage: boolean;
   isOwner: boolean;
   initialTab?: string;
+  /** Opens the WhatsApp integration on this view (e.g. "inbox" from a notification). */
+  initialWhatsApp?: string;
 }) {
   const toast = useToast();
 
@@ -183,6 +187,7 @@ export function SettingsView({
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [biometricOpen, setBiometricOpen] = useState(false);
+  const [whatsappOpen, setWhatsappOpen] = useState(!!initialWhatsApp);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -1653,6 +1658,39 @@ export function SettingsView({
       {tab === "integrations" && (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {/* WhatsApp AI: link a phone by QR code; opens its panel below. */}
+            <button
+              type="button"
+              onClick={() => setWhatsappOpen((open) => !open)}
+              aria-expanded={whatsappOpen}
+              aria-controls="whatsapp-details"
+              className={cn(
+                "group animate-reveal rounded-3xl border p-5 text-left shadow-[0_10px_30px_-18px_rgba(4,120,87,0.55)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
+                whatsappOpen
+                  ? "border-emerald-600 bg-gradient-to-br from-emerald-600 to-emerald-700 text-[#fffdf9]"
+                  : "border-emerald-500/40 bg-gradient-to-br from-emerald-50 to-emerald-100/70 text-emerald-900 hover:border-emerald-500/70",
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className={cn("grid h-8 w-8 place-items-center rounded-xl", whatsappOpen ? "bg-[#fffdf9]/15" : "bg-emerald-600 text-[#fffdf9]")}>
+                  <MessageCircle size={16} />
+                </span>
+                <b className="flex-1 text-sm">WhatsApp AI</b>
+                <ChevronDown size={16} className={cn("transition-transform", whatsappOpen && "rotate-180")} />
+              </span>
+              <span className={cn("mt-3 block text-sm", whatsappOpen ? "text-[#fffdf9]/85" : "text-emerald-900/75")}>
+                Link by QR code. AI replies, follow-ups and calls
+              </span>
+              <span className="mt-2 flex items-center justify-between gap-2">
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", whatsappOpen ? "bg-[#fffdf9]/15" : "bg-emerald-600 text-[#fffdf9]")}>
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" /> New
+                </span>
+                <span className={cn("text-xs font-medium", whatsappOpen ? "text-[#fffdf9]/85" : "text-emerald-800")}>
+                  {whatsappOpen ? "Hide details" : "Set up"}
+                </span>
+              </span>
+            </button>
+
             {/* The live integration: a green card that opens its details below. */}
             <button
               type="button"
@@ -1700,6 +1738,14 @@ export function SettingsView({
                 </GlassCard>
               ))}
           </div>
+
+          {whatsappOpen && (
+            <div id="whatsapp-details">
+              <GlassCard title="WhatsApp AI" icon={<MessageCircle size={15} />} action={<Badge tone="green">ElevenLabs voice</Badge>}>
+                <WhatsAppIntegration initialView={initialWhatsApp} />
+              </GlassCard>
+            </div>
+          )}
 
           {biometricOpen && (
             <div id="biometric-details">

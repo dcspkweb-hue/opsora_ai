@@ -1,25 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
   BarChart3,
   BookOpen,
   CalendarClock,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock3,
   Compass,
+  KanbanSquare,
   LayoutDashboard,
   Megaphone,
+  MessageCircle,
+  MessagesSquare,
+  Rocket,
   Settings,
   Sparkles,
+  Ticket,
   Users,
   Workflow,
   X,
 } from "lucide-react";
 import { brand } from "@/config/brand";
+import type { FeatureKey } from "@/config/features";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/primitives";
+import { useFeatureFlags, type AppRole } from "@/components/layout/FeatureFlags";
 
 type TourStep = {
   id: string;
@@ -27,303 +37,419 @@ type TourStep = {
   subtitle: string;
   description: string;
   highlights: string[];
+  /** Page the tour opens for this step. */
   href?: string;
-  cta?: string;
+  /** Menu item to spotlight (defaults to href). */
+  spot?: string;
   icon: typeof Compass;
+  minRole?: AppRole;
+  feature?: FeatureKey;
+  tip?: string;
 };
 
-const TOUR_STEPS: TourStep[] = [
-  {
-    id: "welcome",
-    title: `Welcome to ${brand.product}`,
-    subtitle: "Your AI-Powered Workforce Operations Platform",
-    description:
-      "Opsora AI brings attendance, shift scheduling, people directory, training academy, performance reviews, and an AI operations assistant together in one workspace.",
-    highlights: [
-      "Multi-branch workforce visibility in real time",
-      "Role-based access for Owners, Managers, and Employees",
-      "Built-in Ora AI copilot grounded in live company data",
-    ],
-    href: "/dashboard",
-    cta: "Go to Command Centre",
-    icon: Compass,
-  },
+const ALL_STEPS: TourStep[] = [
   {
     id: "dashboard",
     title: "Command Centre",
-    subtitle: "Live Operational Snapshot",
-    description:
-      "Start your day with real-time KPIs, attendance pulse, pending leave approvals, and an executive brief tailored to your branch scope.",
-    highlights: [
-      "Today's attendance, late arrivals, and shift coverage",
-      "Pending leave & action queue at a glance",
-      "Quick navigation to every operational module",
-    ],
+    subtitle: "Your live operations snapshot",
+    description: "Start the day here: who is clocked in right now, who is late, shift coverage and what needs your approval, for the branches you look after.",
+    highlights: ["\"Clocked in now\" updates live, biometric punches included", "Pending leave, open shifts and alerts in one queue", "A 7-day trend of rostered vs. present staff"],
     href: "/dashboard",
-    cta: "Open Command Centre",
     icon: LayoutDashboard,
+    minRole: "MANAGER",
+    tip: "Numbers refresh by themselves: no need to reload.",
+  },
+  {
+    id: "shifts",
+    title: "Shifts",
+    subtitle: "Rosters and clock-in",
+    description: "Plan the week, publish it to your team and fill open shifts. Staff clock in and out here, or on a biometric machine.",
+    highlights: ["Weekly roster per branch, published in one click", "Open shifts staff can pick up", "Real coverage and overtime per week"],
+    href: "/shifts",
+    icon: CalendarClock,
+    feature: "shifts",
+  },
+  {
+    id: "attendance",
+    title: "Attendance",
+    subtitle: "Every day, every punch",
+    description: "One tab per day of the week shows who came, who was late, who forgot to clock out and who was rostered but never came.",
+    highlights: ["Daily tabs with accurate present / late / missing counts", "Biometric clock-ins appear in real time", "Exceptions to review, correct and close"],
+    href: "/attendance",
+    icon: Clock3,
+    feature: "shifts",
+    tip: "Clocked in on the machine? It shows here within seconds.",
   },
   {
     id: "people",
     title: "People & Leave",
-    subtitle: "Employee Directory & Leave Management",
-    description:
-      "Manage employee profiles, branch assignments, user account linking, and leave requests with full audit logging.",
-    highlights: [
-      "Add, edit, and filter employees by branch or role",
-      "Approve or reject leave requests with audit trail",
-      "Link employees to workspace user accounts",
-    ],
+    subtitle: "Directory, documents and leave",
+    description: "Every employee in one place: profile, branch, documents and leave balance. Leave requests come here for approval.",
+    highlights: ["Add, edit and filter employees by branch", "Approve or reject leave with a full audit trail", "Invite people to their own Opsora account"],
     href: "/people",
-    cta: "Open People",
     icon: Users,
+    feature: "people",
   },
   {
-    id: "shifts",
-    title: "Shifts & Attendance",
-    subtitle: "Roster Scheduling & Clock-In",
-    description:
-      "Build weekly shift rosters, assign open shifts, and let staff clock in and out directly from their workspace.",
-    highlights: [
-      "Weekly roster view with branch filtering",
-      "Create and assign open shifts in one click",
-      "Self clock-in / clock-out tracking",
-    ],
-    href: "/shifts",
-    cta: "Open Shifts",
-    icon: CalendarClock,
+    id: "tasks",
+    title: "Task boards",
+    subtitle: "Work your team can see",
+    description: "Boards with columns, cards, members and labels, so everyone knows what to do next and what is done.",
+    highlights: ["Drag cards across your own columns", "Assign members, labels and due dates", "Progress per board at a glance"],
+    href: "/tasks",
+    icon: KanbanSquare,
+    feature: "tasks",
+  },
+  {
+    id: "chat",
+    title: "Team chat",
+    subtitle: "Talk without leaving Opsora",
+    description: "One-to-one and group conversations inside your company. New employees join the right chats automatically.",
+    highlights: ["Direct messages and groups", "Unread counts in the bell", "Only your company, never outside"],
+    href: "/chat",
+    icon: MessagesSquare,
+    feature: "chat",
+  },
+  {
+    id: "tickets",
+    title: "Tickets",
+    subtitle: "Requests that get done",
+    description: "Raise a request (IT, maintenance, HR, anything), give it an owner and follow it until it is closed.",
+    highlights: ["Priorities, owners and status", "Comments on every ticket", "Notifications when something changes"],
+    href: "/tickets",
+    icon: Ticket,
+    feature: "tickets",
   },
   {
     id: "academy",
-    title: "Academy & Training",
-    subtitle: "Courses, Materials & Quizzes",
-    description:
-      "Create structured training courses with lessons, downloadable materials, and pass-score quizzes to upskill your team.",
-    highlights: [
-      "Course builder with lessons and Cloudinary materials",
-      "Interactive quizzes with configurable pass scores",
-      "Track employee enrollment and completion progress",
-    ],
+    title: "Academy",
+    subtitle: "Training that sticks",
+    description: "Courses with lessons, materials and quizzes. Assign them with due dates and see who completed what.",
+    highlights: ["Course builder with lessons and files", "Quizzes with pass scores", "Progress and due dates per employee"],
     href: "/academy",
-    cta: "Open Academy",
     icon: BookOpen,
-  },
-  {
-    id: "pulse",
-    title: "Pulse & Performance",
-    subtitle: "Review Cycles & Goals",
-    description:
-      "Run structured performance review cycles, track team goals, and close or archive completed cycles cleanly.",
-    highlights: [
-      "Create and manage review cycles",
-      "Track individual and team goals",
-      "Close and archive past cycles for compliance",
-    ],
-    href: "/pulse",
-    cta: "Open Pulse",
-    icon: Activity,
+    feature: "academy",
   },
   {
     id: "connect",
     title: "Connect",
-    subtitle: "Company Announcements & Feed",
-    description:
-      "Share important updates across branches, track read receipts and acknowledgements, and keep discussions organized.",
-    highlights: [
-      "Publish company-wide or branch-specific posts",
-      "Track post reads, acknowledgements, and analytics",
-      "Threaded comments for team feedback",
-    ],
+    subtitle: "Announcements everyone reads",
+    description: "Post updates to the whole company or one branch, and ask people to acknowledge what matters.",
+    highlights: ["Company-wide or per-branch posts", "Read and acknowledgement tracking", "Comments for questions"],
     href: "/connect",
-    cta: "Open Connect",
     icon: Megaphone,
+    feature: "connect",
+  },
+  {
+    id: "pulse",
+    title: "Pulse",
+    subtitle: "Reviews and goals",
+    description: "Run review cycles, rate performance and keep individual and team goals moving.",
+    highlights: ["Review cycles you can close and archive", "Ratings with comments", "Goals with progress"],
+    href: "/pulse",
+    icon: Activity,
+    feature: "pulse",
   },
   {
     id: "insights",
     title: "Insights",
-    subtitle: "Workforce Analytics & Trends",
-    description:
-      "Explore visual charts for attendance trends, branch performance, training completion, and operational health.",
-    highlights: [
-      "Interactive charts across attendance and operations",
-      "Branch-level comparisons and KPIs",
-      "Data-backed visibility for leadership",
-    ],
+    subtitle: "Labour analytics",
+    description: "Charts and numbers on attendance, punctuality, coverage and training, per branch, for better decisions.",
+    highlights: ["Attendance rate and trends", "Branch comparisons", "Exportable views for leadership"],
     href: "/insights",
-    cta: "Open Insights",
     icon: BarChart3,
+    minRole: "MANAGER",
+    feature: "insights",
   },
   {
     id: "automations",
     title: "Automations",
-    subtitle: "Smart Operational Workflows",
-    description:
-      "Automate repetitive operational checks, notifications, and cleanup tasks so your team focuses on high-value work.",
-    highlights: [
-      "Configure rule-based operational triggers",
-      "Reduce manual follow-ups across shifts and leave",
-    ],
+    subtitle: "Rules that act for you",
+    description: "Let Opsora follow up on late arrivals, missing clock-outs and leave so your managers don't have to.",
+    highlights: ["Rule-based triggers on attendance and leave", "Fewer manual reminders"],
     href: "/automations",
-    cta: "Open Automations",
     icon: Workflow,
+    minRole: "MANAGER",
+    feature: "automations",
+  },
+  {
+    id: "whatsapp",
+    title: "WhatsApp AI",
+    subtitle: "Settings → Integrations",
+    description: "Link your WhatsApp with a QR code. The AI answers customers and staff in their own language, follows up politely, and can even take calls with a natural ElevenLabs voice.",
+    highlights: ["Drafts for you to approve, or answers by itself", "Hands complaints and hard questions to you", "Voice messages, missed calls and live AI calls"],
+    href: "/settings?tab=integrations&whatsapp=connection",
+    spot: "/settings",
+    icon: MessageCircle,
+    minRole: "MANAGER",
+    feature: "whatsapp",
+    tip: "Your WhatsApp chats stay private to you: not even the owner can read them.",
   },
   {
     id: "settings",
-    title: "Workspace Settings",
-    subtitle: "Members, Branches & Audit Logs",
-    description:
-      "Control member roles, branch-level access permissions, and review detailed audit logs of workspace activity.",
-    highlights: [
-      "Assign branch access per member",
-      "Inspect security and operational audit logs",
-      "Manage workspace configuration",
-    ],
+    title: "Settings",
+    subtitle: "Your workspace, your rules",
+    description: "Company details, branches, attendance rules, roles, invitations, integrations like biometric machines, and which modules are switched on.",
+    highlights: ["Branches and attendance policies", "Roles, invitations and audit logs", "Turn modules on or off for everyone"],
     href: "/settings",
-    cta: "Open Settings",
     icon: Settings,
-  },
-  {
-    id: "ora",
-    title: `Meet ${brand.assistant} — Your AI Assistant`,
-    subtitle: "Ask Questions About Live Company Data",
-    description: `Click "Ask ${brand.assistant}" in the top bar anytime to ask about today's attendance, late arrivals, pending leaves, or branch performance.`,
-    highlights: [
-      "Grounded in your live workspace snapshot",
-      "Powered by OpenRouter / Claude with built-in fallback",
-      "Gives practical answers with one-click module actions",
-    ],
-    icon: Sparkles,
   },
 ];
 
-export function AppTour({
-  open,
-  onClose,
-  onAskOra,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onAskOra?: () => void;
-}) {
+const STEP_KEY = "opsora_tour_step";
+const SEEN_KEY = "opsora_tour_seen";
+type Rect = { top: number; left: number; width: number; height: number };
+
+export function AppTour({ open, onClose, onAskOra }: { open: boolean; onClose: () => void; onAskOra?: () => void }) {
   const router = useRouter();
-  const [stepIndex, setStepIndex] = useState(0);
+  const { role, isOn, hasRole } = useFeatureFlags();
 
-  const step = TOUR_STEPS[stepIndex];
+  // Only what this person can actually open: their role and the company's switched-on modules.
+  const steps = useMemo(() => ALL_STEPS.filter((s) => (!s.minRole || hasRole(s.minRole)) && (!s.feature || isOn(s.feature))), [hasRole, isOn]);
+  /** 0 is the welcome screen, steps.length + 1 the finish screen. */
+  const last = steps.length + 1;
+  const [index, setIndex] = useState(() => {
+    if (typeof window === "undefined") return 0;
+    const saved = Number(window.localStorage.getItem(STEP_KEY));
+    return Number.isFinite(saved) && saved > 0 ? saved : 0;
+  });
+  const at = Math.min(index, last);
+  const step = at >= 1 && at <= steps.length ? steps[at - 1] : null;
+  const [spot, setSpot] = useState<Rect | null>(null);
 
-  useEffect(() => {
-    if (open && step.href) {
-      router.push(step.href);
+  const go = useCallback((next: number) => {
+    const clamped = Math.max(0, Math.min(last, next));
+    setIndex(clamped);
+    try {
+      window.localStorage.setItem(STEP_KEY, String(clamped));
+    } catch {
+      /* storage may be blocked */
     }
-  }, [open, step.href, router]);
+  }, [last]);
+
+  const finish = useCallback(() => {
+    try {
+      window.localStorage.setItem(SEEN_KEY, "1");
+      window.localStorage.removeItem(STEP_KEY);
+    } catch {
+      /* storage may be blocked */
+    }
+    setIndex(0);
+    onClose();
+  }, [onClose]);
+
+  // Open the page of the step.
+  useEffect(() => {
+    if (open && step?.href) router.push(step.href);
+  }, [open, step?.href, router]);
+
+  // Spotlight the menu item of the step, and follow it when the window changes.
+  useEffect(() => {
+    if (!open || !step) return;
+    const target = step.spot ?? step.href?.split("?")[0];
+    let frame = 0;
+    let tries = 0;
+    const measure = () => {
+      const el = target ? document.querySelector<HTMLElement>(`aside a[href="${target}"]`) : null;
+      const r = el?.getBoundingClientRect();
+      setSpot(r && r.width > 0 && r.height > 0 ? { top: r.top - 6, left: r.left - 6, width: r.width + 12, height: r.height + 12 } : null);
+      // The menu may still be rendering after navigation.
+      if (!r?.width && tries++ < 30) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    const again = () => measure();
+    window.addEventListener("resize", again);
+    window.addEventListener("scroll", again, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", again);
+      window.removeEventListener("scroll", again, true);
+    };
+  }, [open, step]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
-      if (e.key === "ArrowLeft") setStepIndex((i) => Math.max(0, i - 1));
+      if (e.key === "ArrowRight") go(at + 1);
+      if (e.key === "ArrowLeft") go(at - 1);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, go, at]);
 
   if (!open) return null;
 
-  const Icon = step.icon;
-  const progress = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
-  const isFirst = stepIndex === 0;
-  const isLast = stepIndex === TOUR_STEPS.length - 1;
-
-  const handleFinish = () => {
-    try {
-      localStorage.setItem("opsora_tour_seen", "1");
-    } catch {
-      // ignore storage errors
-    }
-    setStepIndex(0);
-    onClose();
-  };
-
-  return (
-    <div className="fixed bottom-5 right-5 z-50 w-[min(420px,calc(100vw-2rem))]">
-      <div className="glass-strong relative rounded-3xl border border-gold-400/30 p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-700">
-            <Compass size={13} /> Ora Guided Tour · {stepIndex + 1}/{TOUR_STEPS.length}
-          </span>
-          <button
-            onClick={handleFinish}
-            className="grid size-8 place-items-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"
-            aria-label="Close tour"
-          >
+  // ---------- Welcome ----------
+  if (at === 0)
+    return (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-navy-950/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="App tour">
+        <div className="glass-strong relative w-full max-w-xl animate-reveal overflow-hidden rounded-[28px] border border-gold-400/30 p-6 shadow-2xl sm:p-8">
+          <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-gold-400/20 blur-3xl" />
+          <button onClick={onClose} className="absolute right-4 top-4 grid size-8 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white" aria-label="Close tour">
             <X size={16} />
           </button>
-        </div>
-
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-gold-400 to-amber-300 transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-
-        <div className="mt-4 flex items-start gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-2xl border border-gold-400/30 bg-gold-400/15 text-gold-700">
-            <Icon size={20} />
+          <span className="grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-gold-300 to-gold-500 text-navy-900 shadow-lg">
+            <Compass size={28} />
+          </span>
+          <h2 className="mt-4 text-2xl font-semibold text-white">Welcome to {brand.product}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/75">
+            A quick, {steps.length}-stop walk through the workspace{role ? ` as ${role.charAt(0) + role.slice(1).toLowerCase()}` : ""}. Each stop opens the real page and lights up where it lives in the menu.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-1.5">
+            {steps.map((s, i) => {
+              const Icon = s.icon;
+              return (
+                <button key={s.id} type="button" onClick={() => go(i + 1)} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/80 transition hover:border-gold-400/50 hover:text-white">
+                  <Icon size={12} className="text-gold-600" /> {s.title}
+                </button>
+              );
+            })}
           </div>
-          <div>
-            <h2 className="text-lg font-semibold text-white">{step.title}</h2>
-            <p className="text-xs text-gold-700/90">{step.subtitle}</p>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-white/50">Tip: use ← → on your keyboard, Esc to close.</span>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={finish} className="h-10 px-4 text-sm">
+                Maybe later
+              </Button>
+              <Button variant="gold" onClick={() => go(1)} className="h-10 px-5 text-sm">
+                Start the tour <ChevronRight size={15} />
+              </Button>
+            </div>
           </div>
         </div>
+      </div>
+    );
 
-        <p className="mt-3 text-sm leading-relaxed text-slate-200">{step.description}</p>
-
-        <ul className="mt-3 space-y-1.5 rounded-2xl border border-white/10 bg-white/5 p-3">
-          {step.highlights.map((item) => (
-            <li key={item} className="flex items-start gap-2 text-xs text-slate-200">
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-gold-400" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Button
-              variant="glass"
-              onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-              disabled={isFirst}
-              className="h-9 px-3 text-xs"
-            >
-              <ChevronLeft size={14} /> Back
+  // ---------- Finish ----------
+  if (!step)
+    return (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-navy-950/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Tour finished">
+        <div className="glass-strong w-full max-w-md animate-reveal rounded-[28px] border border-gold-400/30 p-6 text-center shadow-2xl sm:p-8">
+          <span className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-600">
+            <Rocket size={28} />
+          </span>
+          <h2 className="mt-4 text-xl font-semibold text-white">You&apos;re all set</h2>
+          <p className="mt-1 text-sm text-white/70">Good first steps for your workspace:</p>
+          <ul className="mx-auto mt-4 max-w-xs space-y-2 text-left text-sm text-white/80">
+            {[
+              hasRole("MANAGER") ? "Add your branches and employees" : "Check your next shift",
+              hasRole("MANAGER") && isOn("shifts") ? "Publish this week's roster" : "Clock in when your shift starts",
+              hasRole("MANAGER") && isOn("whatsapp") ? "Link WhatsApp and let the AI answer" : "Say hello in Team chat",
+            ].map((t) => (
+              <li key={t} className="flex items-start gap-2">
+                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {t}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Button variant="glass" onClick={() => go(1)} className="h-10 px-4 text-sm">
+              Replay
             </Button>
             {onAskOra && (
               <Button
                 variant="glass"
-                onClick={onAskOra}
-                className="h-9 px-3 text-xs"
+                onClick={() => {
+                  finish();
+                  onAskOra();
+                }}
+                className="h-10 px-4 text-sm"
               >
-                <Sparkles size={14} /> Ask {brand.assistant}
+                <Sparkles size={15} /> Ask {brand.assistant}
               </Button>
             )}
+            <Button variant="gold" onClick={finish} className="h-10 px-5 text-sm">
+              Finish
+            </Button>
           </div>
-
-          {isLast ? (
-            <Button variant="gold" onClick={handleFinish} className="h-9 px-4 text-xs">
-              Finish Tour
-            </Button>
-          ) : (
-            <Button
-              variant="gold"
-              onClick={() => setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-              className="h-9 px-4 text-xs"
-            >
-              Next <ChevronRight size={14} />
-            </Button>
-          )}
         </div>
       </div>
-    </div>
+    );
+
+  // ---------- A stop ----------
+  const Icon = step.icon;
+  const progress = Math.round((at / steps.length) * 100);
+  return (
+    <>
+      {spot && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-[45] rounded-2xl ring-2 ring-gold-400 transition-all duration-300 ease-out"
+          style={{ top: spot.top, left: spot.left, width: spot.width, height: spot.height, boxShadow: "0 0 0 4px rgba(251,174,68,0.25), 0 0 32px 6px rgba(251,174,68,0.45)" }}
+        >
+          <span className="absolute -right-1.5 -top-1.5 size-3 animate-ping rounded-full bg-gold-400" />
+        </div>
+      )}
+      <div className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[420px]" role="dialog" aria-label={`Tour: ${step.title}`}>
+        <div key={step.id} className="glass-strong relative animate-reveal rounded-3xl border border-gold-400/30 p-5 shadow-2xl">
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-700">
+              <Compass size={13} /> Guided tour · {at}/{steps.length}
+            </span>
+            <button onClick={onClose} className="grid size-8 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white" aria-label="Pause tour" title="Pause: the tour continues here next time">
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-gradient-to-r from-gold-400 to-amber-300 transition-all duration-500" style={{ width: `${progress}%` }} />
+          </div>
+
+          <div className="mt-4 flex items-start gap-3">
+            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-gold-300 to-gold-500 text-navy-900 shadow">
+              <Icon size={20} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold leading-tight text-white">{step.title}</h2>
+              <p className="text-xs text-gold-700">{step.subtitle}</p>
+            </div>
+          </div>
+
+          <p className="mt-3 text-sm leading-relaxed text-white/80">{step.description}</p>
+
+          <ul className="mt-3 space-y-1.5 rounded-2xl border border-white/10 bg-white/5 p-3">
+            {step.highlights.map((item) => (
+              <li key={item} className="flex items-start gap-2 text-xs text-white/80">
+                <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-emerald-600" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+          {step.tip && (
+            <p className="mt-2 flex items-start gap-1.5 text-xs text-white/60">
+              <Sparkles size={12} className="mt-0.5 shrink-0 text-gold-600" /> {step.tip}
+            </p>
+          )}
+
+          {/* Dots: jump to any stop. */}
+          <div className="mt-4 flex flex-wrap justify-center gap-1.5" role="tablist" aria-label="Tour stops">
+            {steps.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={i + 1 === at}
+                aria-label={s.title}
+                title={s.title}
+                onClick={() => go(i + 1)}
+                className={cn("h-1.5 rounded-full transition-all", i + 1 === at ? "w-5 bg-gold-400" : i + 1 < at ? "w-1.5 bg-gold-400/50" : "w-1.5 bg-white/20 hover:bg-white/40")}
+              />
+            ))}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <Button variant="glass" onClick={() => go(at - 1)} className="h-9 px-3 text-xs">
+              <ChevronLeft size={14} /> {at === 1 ? "Intro" : "Back"}
+            </Button>
+            <button type="button" onClick={finish} className="text-xs font-medium text-white/50 hover:text-white">
+              Skip tour
+            </button>
+            <Button variant="gold" onClick={() => go(at + 1)} className="h-9 px-4 text-xs">
+              {at === steps.length ? "Finish" : "Next"} <ChevronRight size={14} />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
