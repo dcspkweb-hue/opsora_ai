@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
 import { hasRole, type Session } from "@/server/auth/session";
@@ -88,7 +89,8 @@ export async function startLink(s: Session) {
   if (link && link.status !== "OFF") return { status: link.status };
   await db.whatsAppLink.upsert({
     where: { companyId_userId: { companyId: s.companyId, userId: s.userId } },
-    create: { companyId: s.companyId, userId: s.userId, status: "WAITING" },
+    // The AI answers by itself unless the person chooses drafts or off.
+    create: { companyId: s.companyId, userId: s.userId, status: "WAITING", aiMode: "AUTO" },
     update: { status: "WAITING", qr: null, problem: "" },
   });
   return { status: "WAITING" };
@@ -128,11 +130,19 @@ export const linkSettingsInput = z.object({
   maxFollowUps: z.number().int().min(1).max(5).optional(),
 });
 export async function updateLinkSettings(s: Session, input: z.infer<typeof linkSettingsInput>) {
-  await db.whatsAppLink.upsert({
+  const before = await linkOf(s);
+  const link = await db.whatsAppLink.upsert({
     where: { companyId_userId: { companyId: s.companyId, userId: s.userId } },
-    create: { companyId: s.companyId, userId: s.userId, ...input },
+    create: { companyId: s.companyId, userId: s.userId, aiMode: "AUTO", ...input },
     update: input,
   });
+  // "AI in chats from before linking" also changes the chats already brought in: those with messages from
+  // before the phone was linked. Chats the person set by hand to drafts or answers are left alone.
+  if (input.historyAi !== undefined && before && input.historyAi !== before.historyAi && link.connectedAt) {
+    await db.$executeRaw`UPDATE "WaChat" c SET "aiMode" = ${input.historyAi ? null : "OFF"}::"WaAiMode"
+      WHERE c."linkId" = ${link.id} AND c."aiMode" ${input.historyAi ? Prisma.sql`= OFF` : Prisma.sql`IS NULL`}
+      AND EXISTS (SELECT 1 FROM "WaMessage" m WHERE m."chatId" = c."id" AND m."at" < ${link.connectedAt})`;
+  }
   return { ok: true };
 }
 

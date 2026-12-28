@@ -267,6 +267,21 @@ async function main() {
     }
   }
 
+  // ---------- Answers that failed (no AI key yet, model busy) ----------
+  let lastRetry = 0;
+  function retryFailed() {
+    if (!can.ai || Date.now() - lastRetry < 60_000) return;
+    lastRetry = Date.now();
+    void (async () => {
+      for (const s of [...sessions.values()].filter((x) => x.open))
+        for (const m of await unanswered(s.linkId, new Date(s.since), true))
+          if (!answers.has(m.chatId)) {
+            say("trying again", { link: s.linkId });
+            answerSoon(m.chatId, m.messageId);
+          }
+    })().catch((e) => say("retry failed", { problem: reason(e) }));
+  }
+
   // ---------- Follow-ups ----------
   let following = false;
   let lastFollow = 0;
@@ -460,6 +475,7 @@ async function main() {
         }
       }
       await sendWaiting();
+      retryFailed();
       followInBackground();
     } catch (e) {
       say("loop", { problem: reason(e) });

@@ -13,7 +13,7 @@ type View = "connection" | "inbox" | "behaviour" | "assistant" | "calls" | "acti
 type LinkSettings = NonNullable<WhatsAppState["link"]>["settings"];
 type Assistant = WhatsAppState["assistant"];
 
-const defaults: LinkSettings = { aiMode: "DRAFT", historyAi: false, voiceReplies: true, missedCallVoice: true, liveCalls: false, ringSeconds: 20, followUps: false, followUpHours: 24, maxFollowUps: 2 };
+const defaults: LinkSettings = { aiMode: "AUTO", historyAi: false, voiceReplies: true, missedCallVoice: true, liveCalls: false, ringSeconds: 20, followUps: false, followUpHours: 24, maxFollowUps: 2 };
 const busyStates = new Set(["WAITING", "SCAN", "RECONNECTING", "STOPPING"]);
 
 /** Settings → Integrations → WhatsApp: link a phone by QR code, and everything the AI does on it. */
@@ -277,7 +277,7 @@ function Behaviour({ initial, server, assistant, onSaved }: { initial: LinkSetti
           ))}
         </div>
         <div className="mt-2">
-          <Toggle checked={s.historyAi} onChange={(v) => set("historyAi", v)} label="AI in chats from before linking" hint="Off keeps the AI out of your existing (maybe personal) chats until you turn it on per chat in the Inbox." />
+          <Toggle checked={s.historyAi} onChange={(v) => set("historyAi", v)} label="AI in chats from before linking" hint="On: the AI also answers in chats you already had before linking. Off keeps it out of those (maybe personal) chats; you can still turn it on per chat in the Inbox." />
         </div>
       </section>
 

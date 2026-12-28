@@ -46,8 +46,12 @@ const personIsHere = (chatId: string) => db.waMessage.findFirst({ where: { chatI
 const historyOf = async (chatId: string) =>
   (await db.waMessage.findMany({ where: { chatId, author: { not: "SYSTEM" }, OR: [{ waId: { not: null } }, { delivery: { notIn: ["FAILED"] } }] }, orderBy: { at: "desc" }, take: 14, select: { author: true, body: true } })).reverse();
 
-/** What contacts wrote and nobody answered, newer than two hours. Used once when the phone connects. */
-export async function unanswered(linkId: string, since: Date) {
+/**
+ * What contacts wrote and nobody answered, newer than two hours. When the phone connects: everything the worker
+ * missed. With `retry`: only chats where the AI failed for a technical reason (no key yet, busy, too slow), at most
+ * three tries an hour, two minutes apart.
+ */
+export async function unanswered(linkId: string, since: Date, retry = false) {
   const from = new Date(Math.max(since.getTime(), Date.now() - 2 * 3_600_000));
   const link = await db.whatsAppLink.findUnique({ where: { id: linkId }, select: { number: true, aiMode: true } });
   if (!link?.number || link.aiMode === "OFF") return [];
@@ -55,7 +59,13 @@ export async function unanswered(linkId: string, since: Date) {
     where: { linkId, number: link.number, draft: null, handover: null, contactWrote: true, lastMessageAt: { gte: from }, NOT: { aiMode: "OFF" } },
     select: { id: true, messages: { where: { author: { not: "SYSTEM" } }, orderBy: { at: "desc" }, take: 1, select: { id: true, author: true, at: true } } },
   });
-  return chats.flatMap((c) => (c.messages[0]?.author === "CONTACT" && c.messages[0].at >= from ? [{ chatId: c.id, messageId: c.messages[0].id }] : []));
+  const waiting = chats.flatMap((c) => (c.messages[0]?.author === "CONTACT" && c.messages[0].at >= from ? [{ chatId: c.id, messageId: c.messages[0].id }] : []));
+  if (!retry || !waiting.length) return waiting;
+  const failures = await db.waEvent.findMany({ where: { linkId, chatId: { in: waiting.map((w) => w.chatId) }, outcome: "FAILED", at: { gt: new Date(Date.now() - 3_600_000) } }, select: { chatId: true, at: true } });
+  return waiting.filter((w) => {
+    const mine = failures.filter((f) => f.chatId === w.chatId);
+    return mine.length > 0 && mine.length < 3 && mine.every((f) => f.at.getTime() < Date.now() - 2 * 60_000);
+  });
 }
 
 /**
@@ -198,8 +208,10 @@ export async function answerContact(chatId: string, messageId: string) {
       if (reply && now) {
         await tx.waMessage.create({ data: { chatId, author: "AI", body: reply, at, delivery: "PENDING", ...(spoken ? { voice: spoken.data, voiceMime: spoken.mime } : {}) } });
       }
-      if (handover) await tx.waMessage.create({ data: { chatId, author: "SYSTEM", body: `${a.name} needs you: ${handover}`, at: new Date(at.getTime() + 1) } });
-      await tx.waChat.update({ where: { id: chatId }, data: { lastMessageAt: at, handover, draft: reply && !now ? reply : null } });
+      // A technical failure (no key, busy, too slow) is not a reason to stop the AI here: the worker tries again.
+      const technical = failed && !!words;
+      if (handover && !technical) await tx.waMessage.create({ data: { chatId, author: "SYSTEM", body: `${a.name} needs you: ${handover}`, at: new Date(at.getTime() + 1) } });
+      await tx.waChat.update({ where: { id: chatId }, data: { lastMessageAt: at, handover: technical ? null : handover, draft: reply && !now ? reply : null } });
       return failed ? "FAILED" : handover ? "HANDED_OVER" : now ? "ANSWERED" : "DRAFTED";
     },
     { timeout: 20_000, maxWait: 10_000 },
