@@ -5,7 +5,7 @@
  * It takes no connections from outside: the web app and this worker meet only in the database.
  *
  * Needs: DATABASE_URL (the same database as the web app people use), WHATSAPP_SECRET (32+ random characters, only
- * here, never on Vercel), GROQ_API_KEY and/or OPENROUTER_API_KEY, and ELEVENLABS_API_KEY for voice and calls.
+ * here, never on Vercel), GROQ_API_KEY and/or OPENROUTER_API_KEY, ELEVENLABS_API_KEY for hearing voice messages and calls, and EASYVOICE_API_KEY (optional) for the AI's voice messages.
  */
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -30,7 +30,7 @@ async function main() {
   } catch {
     say("database", { host: "unreadable DATABASE_URL" });
   }
-  say("keys", { whatsappSecret: true, groq: !!process.env.GROQ_API_KEY, openrouter: !!process.env.OPENROUTER_API_KEY, elevenlabs: !!process.env.ELEVENLABS_API_KEY });
+  say("keys", { whatsappSecret: true, groq: !!process.env.GROQ_API_KEY, openrouter: !!process.env.OPENROUTER_API_KEY, elevenlabs: !!process.env.ELEVENLABS_API_KEY, easyvoice: !!process.env.EASYVOICE_API_KEY });
   const { default: makeWASocket, BufferJSON, DisconnectReason, initAuthCreds, makeCacheableSignalKeyStore, proto, generateMessageIDV2, normalizeMessageContent, downloadMediaMessage, isLidUser, isPnUser, jidDecode } = await import("baileys");
   const { default: pino } = await import("pino");
   const { default: QRCode } = await import("qrcode");
@@ -43,7 +43,7 @@ async function main() {
   const { contentOf, opusSeconds } = await import("@/modules/integrations/whatsapp/content");
   const { HISTORY } = await import("@/modules/integrations/whatsapp/rules");
   const { aiReady } = await import("@/modules/integrations/whatsapp/ai");
-  const { voiceReady } = await import("@/modules/integrations/whatsapp/voice");
+  const { callVoiceReady, voiceReady } = await import("@/modules/integrations/whatsapp/voice");
   const { callDesk } = await import("@/modules/integrations/whatsapp/calls");
   const { setCallsReady } = await import("@/modules/integrations/whatsapp/agent");
 
@@ -55,7 +55,7 @@ async function main() {
     say("no live calls", { problem: reason(e) });
   }
   const desk = voip ? callDesk(voip, say) : null;
-  const can = { ai: aiReady(), voice: voiceReady(), calls: !!desk && voiceReady() };
+  const can = { ai: aiReady(), voice: voiceReady(), calls: !!desk && callVoiceReady() };
   setCallsReady(can.calls);
 
   /** The library's own warnings, without the details, which hold numbers. */
@@ -244,7 +244,9 @@ async function main() {
       // Like a person: first "typing", then the message.
       await sock.sendPresenceUpdate(m.voice ? "recording" : "composing", jid).catch(() => {});
       await pause(700 + Math.min(2000, m.body.length * 10) + Math.random() * 500);
-      await sock.sendMessage(jid, m.voice ? { audio: Buffer.from(m.voice), mimetype: m.voiceMime ?? "audio/ogg; codecs=opus", ptt: true, seconds: opusSeconds(m.voice) } : { text: m.body }, { messageId: waId });
+      // Ogg Opus plays as a voice note; other sound (EasyVoice MP3) goes as an audio message.
+      const note = !m.voiceMime || m.voiceMime.includes("ogg");
+      await sock.sendMessage(jid, m.voice ? (note ? { audio: Buffer.from(m.voice), mimetype: m.voiceMime ?? "audio/ogg; codecs=opus", ptt: true, seconds: opusSeconds(m.voice) } : { audio: Buffer.from(m.voice), mimetype: m.voiceMime!, ptt: false }) : { text: m.body }, { messageId: waId });
       await setDelivery(m.id, "SENT");
       say("sent", { link: s.linkId, voice: !!m.voice });
     } catch (e) {

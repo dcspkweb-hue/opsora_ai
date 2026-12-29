@@ -5,7 +5,7 @@ import { db } from "@/server/db";
 import { alone, assistantOf, everything, logEvent } from "./answer";
 import { callChat, saveMissedCall } from "./inbox";
 import { prepareCall, talk, type Line, type Ready } from "./live-call";
-import { voiceReady } from "./voice";
+import { callVoiceReady as voiceReady } from "./voice";
 import { agentId } from "./voice-agent";
 
 type Voip = typeof import("baileys-voip");

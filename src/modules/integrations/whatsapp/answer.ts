@@ -4,7 +4,7 @@ import { db } from "@/server/db";
 import { AiDown, complete, type Turn } from "./ai";
 import { canCall, runTool, staffOf, toolsText } from "./agent";
 import { FOLLOW_UP, QUIET_SECONDS, REPLIED, clockIn, minorHandover, parseReply, parseStep, redact, samePhone, sendsAlone, triggerWord, withinHours, type AnswerWhen, type Mode } from "./rules";
-import { listen, speak, voiceReady, type Sound } from "./voice";
+import { listen, listenReady, speak, voiceReady, type Sound } from "./voice";
 
 export type { Sound };
 type Tx = Prisma.TransactionClient;
@@ -163,7 +163,7 @@ export async function answerContact(chatId: string, messageId: string) {
 
   // A voice message is written down even when the AI does not answer, so the person can read it.
   let words: string | null = heard ? null : first.body;
-  if (heard && voiceReady()) {
+  if (heard && listenReady()) {
     const text = await listen(first.voice!, first.voiceMime ?? "audio/ogg");
     if (text) {
       words = text;

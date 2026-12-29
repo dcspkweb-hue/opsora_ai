@@ -93,6 +93,7 @@ Run it as its own Railway service (start command `npm run whatsapp`), a VPS or a
 | `DATABASE_URL` | worker | The **same** database as the site people use to link their phone |
 | `WHATSAPP_SECRET` | worker only | 32+ random characters; seals the WhatsApp logins. Never on Vercel |
 | `ELEVENLABS_API_KEY` | worker | Text to Speech, Speech to Text, and ElevenLabs Agents (read + write) for live calls |
+| `EASYVOICE_API_KEY`, `EASYVOICE_VOICE` | worker, optional | EasyVoice (easyvoice.ae) speaks the AI's voice messages first; ElevenLabs is the fallback. A free key allows only the `nova` voice and 5,000 characters a day |
 | `GROQ_API_KEY` / `OPENROUTER_API_KEY` | worker | Free models write the replies |
 | `ELEVENLABS_CALL_LLM`, `ELEVENLABS_CALL_LANGUAGE` | worker, optional | Defaults `gemini-2.5-flash`, `en` |
 
