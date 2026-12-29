@@ -34,6 +34,22 @@ export function resolveFeatureFlags(stored: unknown): FeatureFlags {
   return Object.fromEntries(features.map((f) => [f.key, raw[f.key] !== false])) as FeatureFlags;
 }
 
+/** Features offered only on the web portal, never inside the Opsora mobile app. */
+export const WEB_ONLY_FEATURES: readonly FeatureKey[] = ["whatsapp"];
+
+/** The Opsora mobile app adds "OpsoraApp/<version>" to its WebView user agent. */
+export function isMobileApp(userAgent: string | null | undefined) {
+  return !!userAgent && /\bOpsoraApp\//.test(userAgent);
+}
+
+/** In the mobile app, web-only features count as off (menus, APIs and notifications follow). */
+export function featuresForClient(flags: FeatureFlags, userAgent: string | null | undefined): FeatureFlags {
+  if (!isMobileApp(userAgent)) return flags;
+  const out = { ...flags };
+  for (const key of WEB_ONLY_FEATURES) out[key] = false;
+  return out;
+}
+
 /** The feature a page path belongs to, if any (e.g. "/academy/manage" → "academy"). */
 export function featureForPath(pathname: string): FeatureKey | null {
   const hit = features.find((f) => f.href && (pathname === f.href || pathname.startsWith(`${f.href}/`)));

@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "notes": "First release of the Opsora app.",
+  "android": {
+    "versionCode": 1,
+    "apkUrl": "https://opsora-ai.vercel.app/mobile/opsora.apk",
+    "minVersionCode": 1
+  }
+}

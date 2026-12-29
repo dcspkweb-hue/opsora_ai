@@ -184,8 +184,11 @@ export function SettingsView({
   isOwner,
   initialTab,
   initialWhatsApp,
+  whatsapp = true,
 }: {
   canManage: boolean;
+  /** WhatsApp AI is on for this company and this is the web portal, not the mobile app. */
+  whatsapp?: boolean;
   /** Manager or above: also sees Integrations (WhatsApp AI). */
   isManager?: boolean;
   isOwner: boolean;
@@ -1820,7 +1823,8 @@ export function SettingsView({
       {tab === "integrations" && (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {/* WhatsApp AI: link a phone by QR code; opens its panel below. */}
+            {/* WhatsApp AI: link a phone by QR code; opens its panel below. Web portal only. */}
+            {whatsapp && (
             <button
               type="button"
               onClick={() => setWhatsappOpen((open) => !open)}
@@ -1852,6 +1856,7 @@ export function SettingsView({
                 </span>
               </span>
             </button>
+            )}
 
             {canManage && (
               <>
@@ -1905,7 +1910,7 @@ export function SettingsView({
               ))}
           </div>
 
-          {whatsappOpen && (
+          {whatsapp && whatsappOpen && (
             <div id="whatsapp-details" className="min-w-0">
               <GlassCard title="WhatsApp AI" icon={<MessageCircle size={15} />} action={<Badge tone="green">ElevenLabs voice</Badge>}>
                 <WhatsAppIntegration initialView={initialWhatsApp} />

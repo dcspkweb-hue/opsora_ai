@@ -4,7 +4,7 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import type { Role } from "@/generated/prisma/enums";
-import { resolveFeatureFlags, type FeatureFlags, type FeatureKey } from "@/config/features";
+import { featuresForClient, resolveFeatureFlags, type FeatureFlags, type FeatureKey } from "@/config/features";
 import { db } from "@/server/db";
 
 export const SESSION_COOKIE = "opsora_session";
@@ -58,6 +58,8 @@ export async function signSession(
  */
 export async function verifySession(
   token: string | undefined | null,
+  /** The request's user agent: inside the mobile app, web-only features are off. */
+  userAgent?: string | null,
 ): Promise<Session | null> {
   if (!token) return null;
 
@@ -121,7 +123,7 @@ export async function verifySession(
       name: user.name || employeeName || user.email,
       company: membership.company.name,
       avatarUrl: user.avatarUrl ?? null,
-      features: resolveFeatureFlags(membership.company.featureFlags),
+      features: featuresForClient(resolveFeatureFlags(membership.company.featureFlags), userAgent),
     };
   } catch {
     return null;
@@ -129,14 +131,17 @@ export async function verifySession(
 }
 
 export async function getSession(): Promise<Session | null> {
-  const auth = (await headers()).get("authorization");
+  const h = await headers();
+  const auth = h.get("authorization");
+  const userAgent = h.get("user-agent");
 
   if (auth?.startsWith("Bearer ")) {
-    return verifySession(auth.slice(7));
+    return verifySession(auth.slice(7), userAgent);
   }
 
   return verifySession(
     (await cookies()).get(SESSION_COOKIE)?.value,
+    userAgent,
   );
 }
 
@@ -146,7 +151,7 @@ export async function getSessionFromRequest(
   const auth = req.headers.get("authorization");
 
   if (auth?.startsWith("Bearer ")) {
-    return verifySession(auth.slice(7));
+    return verifySession(auth.slice(7), req.headers.get("user-agent"));
   }
 
   const cookieHeader = req.headers.get("cookie") ?? "";
@@ -159,7 +164,7 @@ export async function getSessionFromRequest(
     ? decodeURIComponent(cookie.slice(SESSION_COOKIE.length + 1))
     : null;
 
-  return verifySession(token);
+  return verifySession(token, req.headers.get("user-agent"));
 }
 
 export async function setSessionCookie(token: string) {
