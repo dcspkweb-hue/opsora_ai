@@ -7,7 +7,7 @@ import {
 } from "@/modules/settings/branches";
 
 export const GET = route(
-    async ({ session }) => listBranches(session.companyId),
+    async ({ session }) => listBranches(session),
     // { minRole: "ADMIN" },
 );
 

@@ -4,6 +4,11 @@ import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
+import {
+  checkGeofence,
+  geofenceMessage,
+  type Position,
+} from "@/modules/attendance/geofence";
 import type {
   RosterEmployee,
   RosterShift,
@@ -732,9 +737,36 @@ function isPrismaUniqueError(error: unknown): boolean {
   );
 }
 
+/**
+ * Refuses a web clock-in/out made away from the employee's office when that
+ * branch has its geofence on. Returns the position to store with the record.
+ */
+async function assertAtOffice(
+  companyId: string,
+  employeeId: string,
+  position: Position | null,
+  action: "in" | "out",
+) {
+  const employee = await db.employee.findFirst({
+    where: { id: employeeId, companyId },
+    select: {
+      location: {
+        select: { name: true, latitude: true, longitude: true, radiusM: true, geofence: true },
+      },
+    },
+  });
+  const office = employee?.location ?? null;
+  const result = checkGeofence(office, position);
+  if (!result.ok && office) {
+    throw new ApiError(403, geofenceMessage(result, office, action), result.reason);
+  }
+  return position;
+}
+
 export async function clockInEmployee(
   companyId: string,
   employeeId: string | null,
+  position: Position | null = null,
 ) {
   if (!employeeId) {
     throw new ApiError(
@@ -742,6 +774,8 @@ export async function clockInEmployee(
       "Your account is not linked to an employee profile. Contact your administrator.",
     );
   }
+
+  const at = await assertAtOffice(companyId, employeeId, position, "in");
 
   const employee = await db.employee.findFirst({
     where: {
@@ -949,6 +983,8 @@ export async function clockInEmployee(
           clockIn: now,
           minutesLate,
           source: "web",
+          inLat: at?.latitude ?? null,
+          inLng: at?.longitude ?? null,
         },
         select: {
           id: true,
@@ -974,6 +1010,7 @@ export async function clockInEmployee(
 export async function clockOutEmployee(
   companyId: string,
   employeeId: string | null,
+  position: Position | null = null,
 ) {
   if (!employeeId) {
     throw new ApiError(
@@ -981,6 +1018,8 @@ export async function clockOutEmployee(
       "Your account is not linked to an employee profile.",
     );
   }
+
+  const at = await assertAtOffice(companyId, employeeId, position, "out");
 
   const attendance = await db.attendance.findFirst({
     where: {
@@ -1133,6 +1172,8 @@ export async function clockOutEmployee(
       data: {
         clockOut: now,
         status: "COMPLETED",
+        outLat: at?.latitude ?? null,
+        outLng: at?.longitude ?? null,
       },
     });
 

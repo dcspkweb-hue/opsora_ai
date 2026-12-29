@@ -17,6 +17,8 @@ import {
   Fingerprint,
   Power,
   MessageCircle,
+  LocateFixed,
+  ExternalLink,
 } from "lucide-react";
 
 import { brand } from "@/config/brand";
@@ -35,6 +37,8 @@ import { BiometricSettings } from "./BiometricSettings";
 import { FeatureSettings } from "./FeatureSettings";
 import { AttendanceSettings } from "./AttendanceSettings";
 import { WhatsAppIntegration } from "./whatsapp/WhatsAppIntegration";
+import { Toggle } from "./whatsapp/shared";
+import { readPosition } from "@/lib/clock-client";
 
 const tabs = [
   { id: "company", label: "Company" },
@@ -71,6 +75,10 @@ type Branch = {
   latitude: number | null;
   longitude: number | null;
   radiusM: number;
+  /** Web clock-in/out only within radiusM of the office. */
+  geofence: boolean;
+  /** Owners/admins: every branch; managers: branches they manage. */
+  canSetOffice: boolean;
   createdAt: string;
   _count: {
     employees: number;
@@ -85,6 +93,7 @@ type BranchForm = {
   radiusM: string;
   latitude: string;
   longitude: string;
+  geofence: boolean;
 };
 
 type CompanyMember = {
@@ -139,7 +148,11 @@ const emptyBranchForm: BranchForm = {
   radiusM: "150",
   latitude: "",
   longitude: "",
+  geofence: false,
 };
+
+const mapUrl = (latitude: string | number, longitude: string | number) =>
+  `https://www.google.com/maps?q=${latitude},${longitude}`;
 
 const perms = [
   "View own shifts & payslips",
@@ -202,6 +215,10 @@ export function SettingsView({
   const [branchForm, setBranchForm] =
     useState<BranchForm>(emptyBranchForm);
   const [showBranchForm, setShowBranchForm] = useState(false);
+  /** A manager setting only the office location of a branch they manage. */
+  const [officeOnly, setOfficeOnly] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locatedAccuracy, setLocatedAccuracy] = useState<number | null>(null);
 
   const [members, setMembers] = useState<CompanyMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -492,6 +509,8 @@ export function SettingsView({
 
   function startCreateBranch() {
     setEditingBranchId(null);
+    setOfficeOnly(false);
+    setLocatedAccuracy(null);
     setBranchForm(emptyBranchForm);
     setBranchError("");
     setShowBranchForm(true);
@@ -499,6 +518,8 @@ export function SettingsView({
 
   function startEditBranch(branch: Branch) {
     setEditingBranchId(branch.id);
+    setOfficeOnly(!canManage);
+    setLocatedAccuracy(null);
     setBranchForm({
       name: branch.name,
       city: branch.city ?? "",
@@ -506,6 +527,7 @@ export function SettingsView({
       radiusM: String(branch.radiusM),
       latitude: branch.latitude === null ? "" : String(branch.latitude),
       longitude: branch.longitude === null ? "" : String(branch.longitude),
+      geofence: branch.geofence,
     });
     setBranchError("");
     setShowBranchForm(true);
@@ -514,14 +536,37 @@ export function SettingsView({
   function cancelBranchForm() {
     setShowBranchForm(false);
     setEditingBranchId(null);
+    setOfficeOnly(false);
+    setLocatedAccuracy(null);
     setBranchForm(emptyBranchForm);
     setBranchError("");
+  }
+
+  /** Fills the office coordinates from this device's GPS (stand inside the office). */
+  async function fillCurrentLocation() {
+    if (locating) return;
+    setLocating(true);
+    setBranchError("");
+    const position = await readPosition({ fresh: true, timeoutMs: 20_000 });
+    setLocating(false);
+    if (!position) {
+      setBranchError(
+        "Could not read your location. Allow location access for this site and turn on GPS, or enter the coordinates yourself.",
+      );
+      return;
+    }
+    setBranchForm((current) => ({
+      ...current,
+      latitude: position.latitude.toFixed(6),
+      longitude: position.longitude.toFixed(6),
+    }));
+    setLocatedAccuracy(position.accuracy);
   }
 
   async function saveBranch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!canManage || branchSaving) return;
+    if (!(canManage || officeOnly) || branchSaving) return;
 
     const radiusM = Number(branchForm.radiusM);
     const latitude =
@@ -557,14 +602,27 @@ export function SettingsView({
       return;
     }
 
-    const payload = {
-      name: branchForm.name.trim(),
-      city: branchForm.city.trim() || null,
-      address: branchForm.address.trim() || null,
+    if (branchForm.geofence && latitude === null) {
+      setBranchError(
+        "Set the office location first, or turn off clock-in at the office.",
+      );
+      return;
+    }
+
+    const office = {
       radiusM,
       latitude,
       longitude,
+      geofence: branchForm.geofence,
     };
+    const payload = officeOnly
+      ? office
+      : {
+        name: branchForm.name.trim(),
+        city: branchForm.city.trim() || null,
+        address: branchForm.address.trim() || null,
+        ...office,
+      };
 
     try {
       setBranchSaving(true);
@@ -573,11 +631,13 @@ export function SettingsView({
       const isEditing = Boolean(editingBranchId);
 
       const response = await fetch(
-        isEditing
-          ? `/api/v1/settings/branches/${editingBranchId}`
-          : "/api/v1/settings/branches",
+        officeOnly
+          ? `/api/v1/settings/branches/${editingBranchId}/office`
+          : isEditing
+            ? `/api/v1/settings/branches/${editingBranchId}`
+            : "/api/v1/settings/branches",
         {
-          method: isEditing ? "PATCH" : "POST",
+          method: officeOnly ? "PUT" : isEditing ? "PATCH" : "POST",
           headers: {
             "Content-Type": "application/json",
           },
@@ -604,7 +664,13 @@ export function SettingsView({
         setBranches((current) => [...current, result]);
       }
 
-      toast(isEditing ? "Branch updated successfully." : "Branch created successfully.");
+      toast(
+        officeOnly
+          ? "Office location saved."
+          : isEditing
+            ? "Branch updated successfully."
+            : "Branch created successfully.",
+      );
       cancelBranchForm();
     } catch (err) {
       const message =
@@ -1026,12 +1092,19 @@ export function SettingsView({
               >
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="font-medium text-white">
-                    {editingBranchId ? "Edit branch" : "Create branch"}
+                    {officeOnly
+                      ? `Office location · ${branchForm.name}`
+                      : editingBranchId
+                        ? "Edit branch"
+                        : "Create branch"}
                   </h3>
-                  <Badge>{editingBranchId ? "Editing" : "New branch"}</Badge>
+                  <Badge>
+                    {officeOnly ? "Office" : editingBranchId ? "Editing" : "New branch"}
+                  </Badge>
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2">
+                  {!officeOnly && (<>
                   <Field label="Branch name">
                     <Input
                       value={branchForm.name}
@@ -1071,8 +1144,69 @@ export function SettingsView({
                       />
                     </Field>
                   </div>
+                  </>)}
 
-                  <Field label="Geofence radius (metres)">
+                  <div className="md:col-span-2 space-y-3 rounded-xl border border-gold-400/20 bg-gold-400/[0.04] p-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                          <MapPin size={15} className="text-gold-500" />
+                          Office location
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-white/60">
+                          Stand inside the office and use your current location, or
+                          enter the coordinates from Google Maps.
+                        </p>
+                      </div>
+                      <Button
+                        variant="gold"
+                        type="button"
+                        onClick={fillCurrentLocation}
+                        disabled={branchSaving || locating}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <LocateFixed size={15} className={locating ? "animate-pulse" : undefined} />
+                          {locating ? "Finding you..." : "Use my current location"}
+                        </span>
+                      </Button>
+                    </div>
+
+                    {locatedAccuracy !== null && (
+                      <p
+                        className={cn(
+                          "text-xs",
+                          locatedAccuracy > 100 ? "text-amber-300" : "text-emerald-300",
+                        )}
+                      >
+                        Location found, accurate to about {locatedAccuracy} m.
+                        {locatedAccuracy > 100 &&
+                          " That is rough: try again near a window or with GPS on, or check it on the map."}
+                      </p>
+                    )}
+
+                    {branchForm.latitude.trim() !== "" &&
+                      branchForm.longitude.trim() !== "" && (
+                        <a
+                          href={mapUrl(branchForm.latitude.trim(), branchForm.longitude.trim())}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold-600 underline-offset-2 hover:underline"
+                        >
+                          <ExternalLink size={12} />
+                          Check this spot on Google Maps
+                        </a>
+                      )}
+
+                    <Toggle
+                      checked={branchForm.geofence}
+                      onChange={(value) => updateBranchField("geofence", value)}
+                      disabled={branchSaving}
+                      label="Clock in and out only at the office"
+                      hint={`Employees of this branch can use the Clock in / Clock out button only within the radius below. Their location is checked each time. Biometric punches are not affected.`}
+                    />
+                  </div>
+
+                  <Field label="Geofence radius (metres)" hint="Most offices work well with 100–200 m.">
                     <Input
                       type="number"
                       min={50}
@@ -1089,7 +1223,7 @@ export function SettingsView({
 
                   <div className="md:col-span-2">
                     <p className="mb-2 text-xs font-medium text-white/70">
-                      GPS coordinates (optional)
+                      GPS coordinates{branchForm.geofence ? "" : " (optional)"}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Field label="Latitude">
@@ -1142,9 +1276,11 @@ export function SettingsView({
                   >
                     {branchSaving
                       ? "Saving..."
-                      : editingBranchId
-                        ? "Save branch"
-                        : "Create branch"}
+                      : officeOnly
+                        ? "Save office location"
+                        : editingBranchId
+                          ? "Save branch"
+                          : "Create branch"}
                   </Button>
 
                   <Button
@@ -1200,15 +1336,15 @@ export function SettingsView({
                         </div>
                       </div>
 
-                      {canManage && (
+                      {(canManage || branch.canSetOffice) && (
                         <Button
                           variant="glass"
                           type="button"
                           onClick={() => startEditBranch(branch)}
                         >
                           <span className="inline-flex items-center gap-1.5">
-                            <Pencil size={13} />
-                            Edit
+                            {canManage ? <Pencil size={13} /> : <MapPin size={13} />}
+                            {canManage ? "Edit" : "Set office location"}
                           </span>
                         </Button>
                       )}
@@ -1243,12 +1379,32 @@ export function SettingsView({
                       <Badge>{branch.radiusM} metres</Badge>
                     </div>
 
-                    {branch.latitude !== null &&
-                      branch.longitude !== null && (
-                        <p className="mt-2 text-xs text-white/60">
-                          GPS: {branch.latitude}, {branch.longitude}
-                        </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-white/65">
+                        Clock-in at the office
+                      </span>
+                      {branch.geofence ? (
+                        <Badge tone="green">Required</Badge>
+                      ) : (
+                        <Badge>Off</Badge>
                       )}
+                    </div>
+
+                    {branch.latitude !== null && branch.longitude !== null ? (
+                      <a
+                        href={mapUrl(branch.latitude, branch.longitude)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs text-white/60 underline-offset-2 hover:text-gold-600 hover:underline"
+                      >
+                        <ExternalLink size={12} />
+                        GPS: {branch.latitude}, {branch.longitude}
+                      </a>
+                    ) : (
+                      <p className="mt-2 text-xs text-white/50">
+                        Office location not set.
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1256,14 +1412,17 @@ export function SettingsView({
 
             {!canManage && (
               <p className="text-xs text-white/60">
-                Only company owners and administrators can create or edit
-                branches.
+                Only company owners and administrators can create or rename
+                branches. Managers can set the office location of the branches
+                they manage.
               </p>
             )}
 
             <p className="text-xs text-white/60">
-              Geofence radius is currently a stored branch setting. GPS
-              distance enforcement during clock-in has not yet been enabled.
+              When clock-in at the office is required, the Clock in / Clock out
+              button checks the employee&apos;s location against the office and
+              its radius. The location of every web clock-in and clock-out is
+              saved with the attendance record.
             </p>
           </div>
         </GlassCard>

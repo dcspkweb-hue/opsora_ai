@@ -16,6 +16,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Optional machine-readable reason, sent as `code` for clients to act on. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -231,7 +233,7 @@ export function toErrorResponse(err: unknown) {
 
   if (err instanceof ApiError) {
     return Response.json(
-      { error: err.message },
+      err.code ? { error: err.message, code: err.code } : { error: err.message },
       { status: err.status },
     );
   }

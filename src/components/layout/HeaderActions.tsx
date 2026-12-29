@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/kit";
 import { ATTENDANCE_CHANGED_EVENT } from "@/components/modules/attendance/LiveAttendance";
 import { useFeatureFlags } from "./FeatureFlags";
+import { clockAction } from "@/lib/clock-client";
 
 type Me = { linked: boolean; open: { clockIn: string; source: string } | null };
 
@@ -51,9 +52,7 @@ export function ClockButton() {
     setBusy(true);
     const action = clockedIn ? "clock-out" : "clock-in";
     try {
-      const res = await fetch(`/api/v1/attendance/${action}`, { method: "POST" });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(data?.error || `Could not ${clockedIn ? "clock out" : "clock in"}.`);
+      await clockAction(action);
       toast(clockedIn ? "You are clocked out." : "You are clocked in.", "success");
       await load();
       window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));

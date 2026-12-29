@@ -8,6 +8,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
 import { Avatar, Field, Input, Modal, Select, Stat, Tabs, useToast } from "@/components/ui/kit";
 import { cn } from "@/lib/utils";
+import { clockAction } from "@/lib/clock-client";
 
 const kindStyle: Record<ShiftKind, string> = {
   day: "bg-white/[0.12] text-white",
@@ -123,17 +124,7 @@ export function ShiftsView({ data, canSelfClockIn, canManage }: { data: ShiftsBo
     const action = data.myAttendance ? "clock-out" : "clock-in";
 
     try {
-      const response = await fetch(`/api/v1/attendance/${action}`, {
-        method: "POST",
-      });
-
-      const result = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        throw new Error(
-          result?.error || `Could not ${action === "clock-in" ? "clock in" : "clock out"}.`,
-        );
-      }
+      await clockAction(action);
 
       toast(action === "clock-in" ? "You are clocked in." : "You are clocked out.");
       ownAction.current = true;

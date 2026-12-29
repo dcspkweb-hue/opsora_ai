@@ -189,6 +189,7 @@ model Location {
   latitude         Float?
   longitude        Float?
   radiusM          Int               @default(150) // geofence radius for GPS clock-in
+  geofence         Boolean           @default(false) // web clock-in/out only within radiusM of the office
   employees        Employee[]
   shifts           Shift[]
   managers         ManagerScope[]
@@ -573,6 +574,8 @@ model Attendance {
   status           AttendanceStatus      @default(OPEN)
   inLat            Float?
   inLng            Float?
+  outLat           Float?
+  outLng           Float?
   minutesLate      Int                   @default(0)
   source           String                @default("web") // web | mobile | biometric | kiosk
   createdAt        DateTime              @default(now())
