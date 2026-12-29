@@ -504,7 +504,13 @@ export async function processPendingBiometricPunches(
     companyId: string,
     deviceId: string,
     limit = 500,
+    options: { budgetMs?: number } = {},
 ) {
+    // Each punch is its own Serializable transaction with several round trips,
+    // so a long backlog can take minutes. Callers running inside a request can
+    // pass a time budget; punches left over stay PENDING for the next run.
+    const deadline = options.budgetMs ? Date.now() + options.budgetMs : null;
+
     const device = await db.biometricDevice.findFirst({
         where: {
             id: deviceId,
@@ -540,9 +546,15 @@ export async function processPendingBiometricPunches(
         unmapped: 0,
         skipped: 0,
         failed: 0,
+        remaining: 0,
     };
 
-    for (const item of pending) {
+    for (const [index, item] of pending.entries()) {
+        if (deadline !== null && Date.now() > deadline) {
+            summary.remaining = pending.length - index;
+            break;
+        }
+
         let result: string | null = null;
 
         for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {

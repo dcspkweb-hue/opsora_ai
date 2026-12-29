@@ -7,6 +7,10 @@ import { hashToken } from "@/server/auth/tokens";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { processPendingBiometricPunches } from "@/modules/integrations/biometric/processor";
+import { after } from "next/server";
+
+/** How long processing may run after an upload; must stay under the ingest route's maxDuration. */
+const PROCESS_BUDGET_MS = 45_000;
 
 export async function authenticateBiometricAgent(
     authorization: string | null,
@@ -222,16 +226,36 @@ export async function ingestBiometricPunches(
         }),
     ]);
 
-    const processing = await processPendingBiometricPunches(
-        agent.companyId,
-        device.id,
-    );
+    // Turning punches into attendance takes several database round trips per
+    // punch, which made the agent's upload time out (it waits about 20 s) and
+    // resend the same batch. The punches are stored now, so answer the agent
+    // and process them after the response. Anything left PENDING is picked up
+    // by the next upload.
+    const companyId = agent.companyId;
+    const deviceId = device.id;
+    after(async () => {
+        try {
+            const processing = await processPendingBiometricPunches(
+                companyId,
+                deviceId,
+                500,
+                { budgetMs: PROCESS_BUDGET_MS },
+            );
+            if (processing.remaining > 0) {
+                console.warn(
+                    `[biometric] ${processing.remaining} punches left pending for the next upload`,
+                );
+            }
+        } catch (error) {
+            console.error("[biometric] Processing after upload failed:", error);
+        }
+    });
 
     return {
         ok: true,
         received: events.length,
         inserted: result,
         duplicates: events.length - result,
-        processing,
+        processing: { scheduled: true },
     };
 }

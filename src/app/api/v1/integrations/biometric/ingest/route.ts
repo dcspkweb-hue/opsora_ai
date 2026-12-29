@@ -8,6 +8,10 @@ import {
     ingestBiometricPunches,
 } from "@/modules/integrations/biometric/ingestion";
 
+// Punches are processed with after() once the agent has its answer; give that
+// work room to finish (see PROCESS_BUDGET_MS in ingestion.ts).
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
     try {
         const agent = await authenticateBiometricAgent(
