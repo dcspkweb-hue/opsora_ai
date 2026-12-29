@@ -4,6 +4,7 @@ import { hasFeature, type Session } from "@/server/auth/session";
 import { unreadTotal } from "@/modules/chat/service";
 import { scopeLocationIds } from "@/server/auth/scope";
 import { whatsappWaiting } from "@/modules/integrations/whatsapp/service";
+import { payrollNotifications } from "@/modules/payroll/service";
 
 export type AppNotification = {
   id: string;
@@ -79,6 +80,14 @@ export async function getNotifications(session: Session): Promise<AppNotificatio
     const wa = await whatsappWaiting(session).catch(() => null);
     if (wa?.needs) out.push({ id: `whatsapp-needs-${wa.needs}`, level: "high", title: `${plural(wa.needs, "WhatsApp chat")} need${wa.needs === 1 ? "s" : ""} you`, detail: "The AI handed these over to you.", href: "/settings?tab=integrations&whatsapp=inbox", createdAt: (wa.at ?? now).toISOString() });
     if (wa?.drafts) out.push({ id: `whatsapp-drafts-${wa.drafts}`, level: "medium", title: `${plural(wa.drafts, "WhatsApp draft")} to approve`, detail: "The AI wrote replies for you to check and send.", href: "/settings?tab=integrations&whatsapp=inbox", createdAt: now.toISOString() });
+  }
+
+  // Managers and up: month-end payroll, and (owners and admins) payroll sent to them for approval. Fail soft.
+  if (role !== "EMPLOYEE" && hasFeature(session, "payroll")) {
+    out.push(...(await payrollNotifications(session).catch((err) => {
+      console.error("payroll notifications failed", err);
+      return [] as AppNotification[];
+    })));
   }
 
   // Everyone: latest announcements (last 3 days) the user can see.

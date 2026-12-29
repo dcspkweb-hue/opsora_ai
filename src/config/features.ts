@@ -13,6 +13,7 @@ export const features = [
   { key: "tasks", label: "Task boards", description: "Trello-style boards, cards and progress for every team.", href: "/tasks" },
   { key: "chat", label: "Team chat", description: "One-to-one and group conversations inside the company.", href: "/chat" },
   { key: "tickets", label: "Tickets", description: "Raise requests, assign an owner and track them to done.", href: "/tickets" },
+  { key: "payroll", label: "Payroll", description: "Month-end salaries from attendance and leave, approvals and CSV export.", href: "/payroll" },
   { key: "automations", label: "Automations", description: "Rules that act on attendance and leave for you.", href: "/automations" },
   { key: "whatsapp", label: "WhatsApp AI", description: "Link WhatsApp, let the AI answer messages, follow up and take calls.", href: null },
   { key: "ora", label: "Ora AI assistant", description: "The Ask Ora panel and its suggested actions.", href: null },
@@ -55,6 +56,7 @@ const apiPrefixes: [string, FeatureKey][] = [
   ["/api/v1/tasks", "tasks"],
   ["/api/v1/chat", "chat"],
   ["/api/v1/tickets", "tickets"],
+  ["/api/v1/payroll", "payroll"],
   ["/api/v1/integrations/whatsapp", "whatsapp"],
 ];
 

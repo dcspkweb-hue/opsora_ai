@@ -173,6 +173,8 @@ model Company {
   attendancePolicies        AttendancePolicy[]
   whatsappAssistant         WhatsAppAssistant?
   whatsappLinks             WhatsAppLink[]
+  payrollSettings           PayrollSettings?
+  payrollRuns               PayrollRun[]
   defaultAttendancePolicyId String?
   defaultAttendancePolicy   AttendancePolicy?          @relation("CompanyDefaultAttendancePolicy", fields: [defaultAttendancePolicyId], references: [id], onDelete: SetNull)
 }
@@ -396,6 +398,8 @@ model Employee {
   posts                Post[]
   createdAt            DateTime                   @default(now())
   biometricMappings    BiometricEmployeeMapping[]
+  payItems             PayItem[]
+  payrollLines         PayrollLine[]
 
   @@unique([userId, companyId])
   @@index([companyId])
@@ -1459,4 +1463,101 @@ model WaEvent {
   at      DateTime     @default(now())
 
   @@index([linkId, at])
+}
+
+// ─────────────────────────── Payroll ───────────────────────────
+
+/// How a company's salaries are worked out at month end. One row per company; missing means the defaults.
+model PayrollSettings {
+  companyId         String      @id
+  company           Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// What one day of salary is: the salary divided by 30, by the days of the month, or by the working days.
+  dayBasis          PayDayBasis @default(FIXED_30)
+  /// Take a day's pay for each working day without attendance or approved leave.
+  deductAbsences    Boolean     @default(true)
+  /// Take a day's pay for each day of approved unpaid leave.
+  deductUnpaidLeave Boolean     @default(true)
+  /// Every this many late arrivals cost one day's pay. 0 switches it off.
+  latesPerDay       Int         @default(3)
+  /// Days off when an employee has no work schedule, e.g. ["SUNDAY"].
+  weekendDays       Weekday[]   @default([SUNDAY])
+  updatedAt         DateTime    @updatedAt
+}
+
+enum PayDayBasis {
+  FIXED_30
+  CALENDAR_DAYS
+  WORKING_DAYS
+}
+
+/// An allowance (positive) or deduction (negative) paid every month, e.g. house rent or a loan instalment.
+model PayItem {
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  label      String
+  amount     Int
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, employeeId])
+}
+
+enum PayrollStatus {
+  DRAFT
+  FINALIZED
+}
+
+/// One month of salaries for a company. Lines are worked out from attendance and leave, then checked and finalized.
+model PayrollRun {
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// "2026-12"
+  month         String
+  status        PayrollStatus @default(DRAFT)
+  calculatedAt  DateTime      @default(now())
+  finalizedById String?
+  finalizedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  lines         PayrollLine[]
+
+  @@unique([companyId, month])
+}
+
+/// One employee's salary for one month, with how it was worked out. Amounts in the company's currency.
+model PayrollLine {
+  id                   String     @id @default(cuid())
+  runId                String
+  run                  PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId           String
+  employee             Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// Kept as it was when worked out, so a later move does not change who may see it.
+  locationId           String?
+  baseSalary           Int        @default(0)
+  dayRate              Int        @default(0)
+  workingDays          Int        @default(0)
+  presentDays          Int        @default(0)
+  paidLeaveDays        Int        @default(0)
+  unpaidLeaveDays      Int        @default(0)
+  absentDays           Int        @default(0)
+  lateCount            Int        @default(0)
+  absenceDeduction     Int        @default(0)
+  unpaidLeaveDeduction Int        @default(0)
+  lateDeduction        Int        @default(0)
+  allowances           Int        @default(0)
+  deductions           Int        @default(0)
+  /// Bonus (positive) or extra deduction (negative) set by hand for this month.
+  adjustment           Int        @default(0)
+  note                 String     @default("")
+  net                  Int        @default(0)
+  /// Allowances and deductions as they were this month: [{ label, amount }].
+  items                Json       @default("[]")
+  /// A manager sent this line to the owner for approval.
+  submittedById        String?
+  submittedAt          DateTime?
+  updatedAt            DateTime   @updatedAt
+
+  @@unique([runId, employeeId])
+  @@index([runId, locationId])
 }
