@@ -196,30 +196,31 @@ export async function ingestBiometricPunches(
         };
     });
 
-    const result = await db.$transaction(async (tx) => {
-        let inserted = 0;
+    // One INSERT for the whole batch. It is atomic by itself, and the unique
+    // (deviceId, eventKey) index with skipDuplicates keeps a resent batch from
+    // being stored twice. Inserting one punch at a time inside an interactive
+    // transaction took one database round trip per punch and ran past the
+    // transaction timeout (P2028) on large batches, so nothing was saved.
+    const unique = [
+        ...new Map(events.map((event) => [event.eventKey, event])).values(),
+    ];
 
-        for (const event of events) {
-            const created = await tx.biometricPunch.createMany({
-                data: [event],
-                skipDuplicates: true,
-            });
+    const created = await db.biometricPunch.createMany({
+        data: unique,
+        skipDuplicates: true,
+    });
+    const result = created.count;
 
-            inserted += created.count;
-        }
-
-        await tx.biometricAgent.update({
+    await db.$transaction([
+        db.biometricAgent.update({
             where: { id: agent.id },
             data: { lastSeenAt: now },
-        });
-
-        await tx.biometricDevice.update({
+        }),
+        db.biometricDevice.update({
             where: { id: device.id },
             data: { lastSeenAt: now },
-        });
-
-        return inserted;
-    });
+        }),
+    ]);
 
     const processing = await processPendingBiometricPunches(
         agent.companyId,

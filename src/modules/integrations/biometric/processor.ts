@@ -493,6 +493,9 @@ async function processOnePunch(punchId: string) {
         },
         {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            // A few round trips to a remote database can pass the 5 s default (P2028).
+            maxWait: 10_000,
+            timeout: 15_000,
         },
     );
 }
