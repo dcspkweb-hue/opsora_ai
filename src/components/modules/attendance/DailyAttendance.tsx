@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Fingerprint, UserX } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -30,6 +31,14 @@ export function DailyAttendance({
   const [employeeId, setEmployeeId] = useState("");
   const [source, setSource] = useState("");
   const [loading, setLoading] = useState(false);
+  const [breaksRecord, setBreaksRecord] = useState<AttendanceDayRecord | null>(null);
+  const [manualBreakStart, setManualBreakStart] = useState("");
+  const [manualBreakEnd, setManualBreakEnd] = useState("");
+  const [manualBreakReason, setManualBreakReason] = useState("");
+  const [manualBreakNotes, setManualBreakNotes] = useState("");
+  const [savingBreak, setSavingBreak] = useState(false);
+  const [breakError, setBreakError] = useState("");
+  const [breakSuccess, setBreakSuccess] = useState("");
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const tz = data.timezone;
@@ -244,7 +253,12 @@ export function DailyAttendance({
                       </td>
                       <td className="px-5 py-3.5 tabular-nums">{time(record.clockIn)}</td>
                       <td className="px-5 py-3.5 tabular-nums">{time(record.clockOut)}</td>
-                      <td className="px-5 py-3.5 tabular-nums">{record.state === "missing-clock-out" ? "—" : formatMinutes(record.workedMinutes)}</td>
+                      <td className="px-5 py-3.5 tabular-nums">
+                        <div>{record.state === "missing-clock-out" ? "—" : formatMinutes(record.workedMinutes)}</div>
+                        {record.breakMinutes > 0 && (
+                          <div className="text-[11px] text-amber-200/80">Break: {formatMinutes(record.breakMinutes)}</div>
+                        )}
+                      </td>
                       <td className="px-5 py-3.5"><Arrival record={record} /></td>
                       <td className="px-5 py-3.5 text-white/70 tabular-nums">
                         {record.shift ? `${time(record.shift.startsAt)}–${time(record.shift.endsAt)}` : <span className="text-white/45">No shift</span>}
@@ -253,15 +267,32 @@ export function DailyAttendance({
                       <td className="px-5 py-3.5"><State record={record} /></td>
                       {canSeeTeam && onCorrectCheckout && (
                         <td className="px-5 py-3.5">
-                          {(record.state === "open" || record.state === "missing-clock-out") && !record.clockOut && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {(record.state === "open" || record.state === "missing-clock-out") && !record.clockOut && (
+                              <button
+                                type="button"
+                                onClick={() => onCorrectCheckout(record)}
+                                className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15"
+                              >
+                                Correct checkout
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => onCorrectCheckout(record)}
-                              className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15"
+                              onClick={() => {
+                                setBreaksRecord(record);
+                                setManualBreakStart("");
+                                setManualBreakEnd("");
+                                setManualBreakReason("");
+                                setManualBreakNotes("");
+                                setBreakError("");
+                                setBreakSuccess("");
+                              }}
+                              className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/85 transition hover:bg-white/15"
                             >
-                              Correct checkout
+                              Breaks{record.breaks.length > 0 ? ` (${record.breaks.length})` : ""}
                             </button>
-                          )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -294,7 +325,13 @@ export function DailyAttendance({
                   <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                     <div><div className="text-white/55">In</div><div className="font-semibold tabular-nums">{time(record.clockIn)}</div></div>
                     <div><div className="text-white/55">Out</div><div className="font-semibold tabular-nums">{time(record.clockOut)}</div></div>
-                    <div><div className="text-white/55">Worked</div><div className="font-semibold tabular-nums">{record.state === "missing-clock-out" ? "—" : formatMinutes(record.workedMinutes)}</div></div>
+                    <div>
+                      <div className="text-white/55">Worked</div>
+                      <div className="font-semibold tabular-nums">{record.state === "missing-clock-out" ? "—" : formatMinutes(record.workedMinutes)}</div>
+                      {record.breakMinutes > 0 && (
+                        <div className="text-[11px] text-amber-200/80">Break: {formatMinutes(record.breakMinutes)}</div>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                     {(record.shift || record.minutesLate > 0) && <Arrival record={record} />}
@@ -327,6 +364,212 @@ export function DailyAttendance({
             ))}
           </ul>
         </GlassCard>
+      )}
+
+      {breaksRecord && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-navy-900/45 p-4 backdrop-blur-[2px]"
+          onClick={() => !savingBreak && setBreaksRecord(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="daily-breaks-modal-title"
+            style={{
+              backgroundColor: "#FFFFFF",
+              color: "#111827",
+            }}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-4">
+              <div>
+                <h4 id="daily-breaks-modal-title" className="text-base font-semibold text-navy-900">
+                  Breaks · {breaksRecord.employeeName}
+                </h4>
+                <p className="mt-1 text-xs text-gray-500">
+                  Clock in: {time(breaksRecord.clockIn)} · Clock out: {time(breaksRecord.clockOut)} · Total break: <span className="font-medium text-gray-700">{formatMinutes(breaksRecord.breakMinutes)}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingBreak && setBreaksRecord(null)}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                style={{
+                  backgroundColor: "#F3F4F6",
+                  color: "#374151",
+                  border: "1px solid #D1D5DB",
+                }}
+                disabled={savingBreak}
+              >
+                Close
+              </button>
+            </div>
+
+            {breaksRecord.breaks.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-xs text-gray-600">
+                No breaks recorded for this session.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-2">
+                {breaksRecord.breaks.map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50/80 px-3.5 py-2.5 text-xs">
+                    <div>
+                      <span className="font-medium text-navy-900">
+                        {time(b.startedAt)} – {b.endedAt ? time(b.endedAt) : "Active"}
+                      </span>
+                      <span className="ml-2 text-gray-500 capitalize">({b.source})</span>
+                      {b.notes && <p className="mt-0.5 text-gray-500">{b.notes}</p>}
+                    </div>
+                    <span className="rounded-full bg-gold-400/15 px-2.5 py-0.5 font-semibold text-gold-700">
+                      {b.durationMinutes !== null ? formatMinutes(b.durationMinutes) : "Ongoing"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form
+              className="mt-5 space-y-3.5 border-t border-gray-100 pt-5"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (savingBreak) return;
+                setBreakError("");
+                setBreakSuccess("");
+                if (manualBreakReason.trim().length < 3) {
+                  setBreakError("Please provide a reason (at least 3 characters).");
+                  return;
+                }
+                setSavingBreak(true);
+                try {
+                  const res = await fetch(`/api/v1/attendance/${encodeURIComponent(breaksRecord.id)}/breaks`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      startedAt: new Date(manualBreakStart).toISOString(),
+                      endedAt: manualBreakEnd ? new Date(manualBreakEnd).toISOString() : null,
+                      notes: manualBreakNotes.trim() || null,
+                      reason: manualBreakReason.trim(),
+                    }),
+                  });
+                  const body = await res.json();
+                  if (!res.ok) throw new Error(body?.error ?? "Unable to add break record.");
+                  setBreakSuccess("Break added and logged in audit history.");
+                  setManualBreakStart("");
+                  setManualBreakEnd("");
+                  setManualBreakReason("");
+                  setManualBreakNotes("");
+                  window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));
+                  setBreaksRecord(null);
+                } catch (err) {
+                  setBreakError(err instanceof Error ? err.message : "Unable to add break record.");
+                } finally {
+                  setSavingBreak(false);
+                }
+              }}
+            >
+              <h5 className="text-xs font-semibold uppercase tracking-wide text-navy-900">
+                Add manual break
+              </h5>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-gray-700">
+                  Start time
+                  <input
+                    type="datetime-local"
+                    required
+                    value={manualBreakStart}
+                    onChange={(e) => setManualBreakStart(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-none transition placeholder:text-gray-400 focus:border-gold-500 focus:ring-4 focus:ring-gold-400/15"
+                    style={{
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      borderColor: "#D1D5DB",
+                    }}
+                  />
+                </label>
+                <label className="block text-xs font-medium text-gray-700">
+                  End time (optional)
+                  <input
+                    type="datetime-local"
+                    value={manualBreakEnd}
+                    onChange={(e) => setManualBreakEnd(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-none transition placeholder:text-gray-400 focus:border-gold-500 focus:ring-4 focus:ring-gold-400/15"
+                    style={{
+                      backgroundColor: "#FFFFFF",
+                      color: "#111827",
+                      borderColor: "#D1D5DB",
+                    }}
+                  />
+                </label>
+              </div>
+              <label className="block text-xs font-medium text-gray-700">
+                Reason (required)
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  placeholder="e.g. Forgot to tap End Break"
+                  value={manualBreakReason}
+                  onChange={(e) => setManualBreakReason(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-none transition placeholder:text-gray-400 focus:border-gold-500 focus:ring-4 focus:ring-gold-400/15"
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    color: "#111827",
+                    borderColor: "#D1D5DB",
+                  }}
+                />
+              </label>
+              <label className="block text-xs font-medium text-gray-700">
+                Notes (optional)
+                <input
+                  type="text"
+                  placeholder="e.g. Lunch break"
+                  value={manualBreakNotes}
+                  onChange={(e) => setManualBreakNotes(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-none transition placeholder:text-gray-400 focus:border-gold-500 focus:ring-4 focus:ring-gold-400/15"
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    color: "#111827",
+                    borderColor: "#D1D5DB",
+                  }}
+                />
+              </label>
+              {breakError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {breakError}
+                </p>
+              )}
+              {breakSuccess && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                  {breakSuccess}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={savingBreak}
+                  onClick={() => setBreaksRecord(null)}
+                  className="rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                  style={{
+                    backgroundColor: "#F3F4F6",
+                    color: "#374151",
+                    border: "1px solid #D1D5DB",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBreak}
+                  className="rounded-full bg-gold-400 px-4 py-2 text-xs font-semibold text-navy-900 shadow-[0_8px_24px_-8px_rgba(251,174,68,0.7)] transition hover:-translate-y-px hover:bg-gold-300 hover:shadow-[0_14px_28px_-8px_rgba(251,174,68,0.9)] disabled:opacity-50"
+                >
+                  {savingBreak ? "Saving..." : "Add break"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

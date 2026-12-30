@@ -850,3 +850,144 @@ export async function reprocessIgnoredBiometricPunch(
 
     return updatedPunch;
 }
+
+/**
+ * Manually process a single PENDING punch (OWNER/ADMIN).
+ * Uses the same canonical `processOnePunch` and P2034 retry behavior as batch processing.
+ */
+export async function processSinglePendingPunch(
+    companyId: string,
+    deviceId: string,
+    punchId: string,
+    actorUserId: string,
+) {
+    const punch = await db.biometricPunch.findFirst({
+        where: {
+            id: punchId,
+            deviceId,
+            companyId,
+        },
+        select: {
+            id: true,
+            status: true,
+            pin: true,
+            occurredAt: true,
+            errorMessage: true,
+        },
+    });
+
+    if (!punch) {
+        throw new Error("Biometric punch not found.");
+    }
+
+    if (punch.status !== "PENDING") {
+        throw new Error(
+            `Only PENDING punches can be processed manually (current status: ${punch.status}).`,
+        );
+    }
+
+    let outcome: Awaited<ReturnType<typeof processOnePunch>> | undefined;
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+            outcome = await processOnePunch(punch.id);
+            lastError = undefined;
+            break;
+        } catch (error) {
+            lastError = error;
+            if (!isRetryableTransactionError(error) || attempt === MAX_RETRIES) {
+                break;
+            }
+        }
+    }
+
+    if (lastError !== undefined) {
+        const message =
+            lastError instanceof Error
+                ? lastError.message
+                : "Attendance processing failed. Check server logs.";
+
+        await db.$transaction(async (tx) => {
+            const updated = await tx.biometricPunch.updateMany({
+                where: {
+                    id: punch.id,
+                    companyId,
+                    status: "PENDING",
+                },
+                data: {
+                    status: "FAILED",
+                    errorMessage: "Attendance processing failed. Check server logs.",
+                },
+            });
+
+            if (updated.count === 1) {
+                const dedupeKey = `biometric-punch:${punch.id}:FAILED_BIOMETRIC_PUNCH`;
+                await tx.attendanceException.createMany({
+                    data: [{
+                        companyId,
+                        biometricPunchId: punch.id,
+                        type: "FAILED_BIOMETRIC_PUNCH",
+                        status: "OPEN",
+                        dedupeKey,
+                        occurredAt: punch.occurredAt,
+                        description: `Manual biometric punch processing failed for PIN ${punch.pin}. Check server logs.`,
+                    }],
+                    skipDuplicates: true,
+                });
+
+                await tx.auditLog.create({
+                    data: {
+                        companyId,
+                        userId: actorUserId,
+                        action: "biometric.punch.manual_process_failed",
+                        entity: "BiometricPunch",
+                        entityId: punch.id,
+                        before: { status: "PENDING" },
+                        after: { status: "FAILED", errorMessage: message },
+                    },
+                });
+            }
+        });
+
+        throw lastError;
+    }
+
+    const updatedPunch = await db.biometricPunch.findUnique({
+        where: { id: punch.id },
+        select: {
+            id: true,
+            pin: true,
+            status: true,
+            errorMessage: true,
+            processedAt: true,
+            attendanceId: true,
+        },
+    });
+
+    try {
+        await db.auditLog.create({
+            data: {
+                companyId,
+                userId: actorUserId,
+                action: "biometric.punch.manual_process",
+                entity: "BiometricPunch",
+                entityId: punch.id,
+                before: { status: "PENDING" },
+                after: {
+                    outcome,
+                    status: updatedPunch?.status ?? outcome,
+                    attendanceId: updatedPunch?.attendanceId ?? null,
+                    errorMessage: updatedPunch?.errorMessage ?? null,
+                },
+            },
+        });
+    } catch (auditError) {
+        console.error("[biometric] Failed to log manual_process audit:", auditError);
+    }
+
+    return {
+        outcome,
+        punch: updatedPunch,
+    };
+}

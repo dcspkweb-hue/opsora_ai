@@ -438,6 +438,99 @@ export function BiometricSettings({
 
     const [reprocessingPunch, setReprocessingPunch] = useState<Punch | null>(null);
     const [reprocessing, setReprocessing] = useState(false);
+    const [processingPunchId, setProcessingPunchId] = useState<string | null>(null);
+    const [processingAllPending, setProcessingAllPending] = useState(false);
+    const [ignoringPunch, setIgnoringPunch] = useState<Punch | null>(null);
+    const [ignoreReason, setIgnoreReason] = useState("");
+    const [ignoring, setIgnoring] = useState(false);
+
+    const processPendingPunch = async (punch: Punch) => {
+        if (!selectedDeviceId || processingPunchId || processingAllPending) return;
+        setProcessingPunchId(punch.id);
+        setError("");
+        setSuccess("");
+        try {
+            const result = await request<{ outcome?: string; punch?: { status: string; errorMessage: string | null } }>(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/punches/${punch.id}/process`,
+                { method: "POST" },
+            );
+            const outcome = result.outcome ?? result.punch?.status ?? "processed";
+            if (outcome === "unmapped") {
+                setError(`PIN ${punch.pin} is not mapped to an employee. Map the PIN first, then process again.`);
+            } else if (outcome === "ignored") {
+                setError(result.punch?.errorMessage ?? "Punch was ignored by the attendance processor.");
+            } else {
+                setSuccess(`Punch processed (${outcome.replace(/_/g, " ")}).`);
+            }
+            await loadPunches();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to process pending punch.");
+        } finally {
+            setProcessingPunchId(null);
+        }
+    };
+
+    const processAllPending = async () => {
+        if (!selectedDeviceId || processingAllPending || processingPunchId) return;
+        setProcessingAllPending(true);
+        setError("");
+        setSuccess("");
+        try {
+            const res = await request<{
+                checked: number;
+                clockedIn: number;
+                clockedOut: number;
+                ignored: number;
+                unmapped: number;
+                failed: number;
+                remaining: number;
+            }>(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/punches/process-pending`,
+                { method: "POST" },
+            );
+            setSuccess(
+                `Checked ${res.checked} pending: ${res.clockedIn} in, ${res.clockedOut} out, ${res.unmapped} unmapped, ${res.ignored} ignored, ${res.failed} failed${res.remaining ? `, ${res.remaining} remaining` : ""}.`,
+            );
+            await loadPunches();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to process pending punches.");
+        } finally {
+            setProcessingAllPending(false);
+        }
+    };
+
+    const confirmIgnorePunch = async () => {
+        if (!selectedDeviceId || !ignoringPunch || ignoring) return;
+        const reason = ignoreReason.trim();
+        if (reason.length < 3) {
+            setError("Please provide a reason (at least 3 characters) to ignore this punch.");
+            return;
+        }
+        setIgnoring(true);
+        setError("");
+        setSuccess("");
+        try {
+            await request(
+                `/api/v1/integrations/biometric/devices/${selectedDeviceId}/punches/${ignoringPunch.id}/ignore`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({ reason }),
+                },
+            );
+            setIgnoringPunch(null);
+            setIgnoreReason("");
+            try {
+                await loadPunches();
+                setSuccess("Biometric punch marked as IGNORED and logged in audit history.");
+            } catch {
+                setSuccess("Biometric punch ignored, but failed to refresh history. Please reload.");
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to ignore biometric punch.");
+        } finally {
+            setIgnoring(false);
+        }
+    };
 
     const reprocessTriggerRef = useRef<HTMLButtonElement | null>(null);
     const reprocessDialogRef = useRef<HTMLDivElement | null>(null);
@@ -1121,14 +1214,26 @@ export function BiometricSettings({
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        className={buttonClass}
-                        disabled={punchesLoading || !selectedDeviceId}
-                        onClick={() => void loadPunches()}
-                    >
-                        {punchesLoading ? "Loading..." : "Refresh history"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {canManage && selectedDeviceId && punches.some((p) => p.status === "PENDING") && (
+                            <button
+                                type="button"
+                                className={primaryButtonClass}
+                                disabled={punchesLoading || processingAllPending || Boolean(processingPunchId)}
+                                onClick={() => void processAllPending()}
+                            >
+                                {processingAllPending ? "Processing..." : "Process pending"}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className={buttonClass}
+                            disabled={punchesLoading || !selectedDeviceId}
+                            onClick={() => void loadPunches()}
+                        >
+                            {punchesLoading ? "Loading..." : "Refresh history"}
+                        </button>
+                    </div>
                 </div>
 
                 {!selectedDeviceId ? (
@@ -1186,16 +1291,67 @@ export function BiometricSettings({
                                     {punch.errorMessage && (
                                         <p className="mt-2 text-xs text-red-300">{punch.errorMessage}</p>
                                     )}
-                                    {punch.status === "FAILED" && (
-                                        <button
-                                            type="button"
-                                            disabled={saving}
-                                            className={`${buttonClass} mt-2.5 w-full`}
-                                            onClick={() => void retryPunch(punch)}
-                                        >
-                                            Retry
-                                        </button>
-                                    )}
+                                    <div className="mt-2.5 flex flex-wrap gap-2">
+                                        {canManage && punch.status === "PENDING" && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    disabled={saving || processingAllPending || Boolean(processingPunchId)}
+                                                    className={`${primaryButtonClass} flex-1`}
+                                                    onClick={() => void processPendingPunch(punch)}
+                                                >
+                                                    {processingPunchId === punch.id ? "Processing..." : "Process"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={saving || ignoring}
+                                                    className={`${buttonClass} flex-1`}
+                                                    onClick={() => {
+                                                        setIgnoreReason("");
+                                                        setIgnoringPunch(punch);
+                                                    }}
+                                                >
+                                                    Ignore
+                                                </button>
+                                            </>
+                                        )}
+                                        {punch.status === "FAILED" && (
+                                            <button
+                                                type="button"
+                                                disabled={saving}
+                                                className={`${buttonClass} flex-1`}
+                                                onClick={() => void retryPunch(punch)}
+                                            >
+                                                Retry
+                                            </button>
+                                        )}
+                                        {canManage && punch.status === "FAILED" && (
+                                            <button
+                                                type="button"
+                                                disabled={saving || ignoring}
+                                                className={`${buttonClass} flex-1`}
+                                                onClick={() => {
+                                                    setIgnoreReason("");
+                                                    setIgnoringPunch(punch);
+                                                }}
+                                            >
+                                                Ignore
+                                            </button>
+                                        )}
+                                        {canManage && isRecoverableIgnoredPunch(punch) && (
+                                            <button
+                                                type="button"
+                                                disabled={saving || reprocessing}
+                                                className={`${buttonClass} flex-1`}
+                                                onClick={(event) => {
+                                                    reprocessTriggerRef.current = event.currentTarget;
+                                                    setReprocessingPunch(punch);
+                                                }}
+                                            >
+                                                Reprocess
+                                            </button>
+                                        )}
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -1264,29 +1420,67 @@ export function BiometricSettings({
                                                 )}
                                             </td>
                                             <td className="px-3 py-3">
-                                                {punch.status === "FAILED" && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={saving}
-                                                        className={buttonClass}
-                                                        onClick={() => void retryPunch(punch)}
-                                                    >
-                                                        Retry
-                                                    </button>
-                                                )}
-                                                {canManage && isRecoverableIgnoredPunch(punch) && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={saving || reprocessing}
-                                                        className={buttonClass}
-                                                        onClick={(event) => {
-                                                            reprocessTriggerRef.current = event.currentTarget;
-                                                            setReprocessingPunch(punch);
-                                                        }}
-                                                    >
-                                                        Reprocess
-                                                    </button>
-                                                )}
+                                                <div className="flex flex-wrap gap-2">
+                                                    {canManage && punch.status === "PENDING" && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                disabled={saving || processingAllPending || Boolean(processingPunchId)}
+                                                                className={primaryButtonClass}
+                                                                onClick={() => void processPendingPunch(punch)}
+                                                            >
+                                                                {processingPunchId === punch.id ? "Processing..." : "Process"}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={saving || ignoring}
+                                                                className={buttonClass}
+                                                                onClick={() => {
+                                                                    setIgnoreReason("");
+                                                                    setIgnoringPunch(punch);
+                                                                }}
+                                                            >
+                                                                Ignore
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    {punch.status === "FAILED" && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={saving}
+                                                            className={buttonClass}
+                                                            onClick={() => void retryPunch(punch)}
+                                                        >
+                                                            Retry
+                                                        </button>
+                                                    )}
+                                                    {canManage && punch.status === "FAILED" && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={saving || ignoring}
+                                                            className={buttonClass}
+                                                            onClick={() => {
+                                                                setIgnoreReason("");
+                                                                setIgnoringPunch(punch);
+                                                            }}
+                                                        >
+                                                            Ignore
+                                                        </button>
+                                                    )}
+                                                    {canManage && isRecoverableIgnoredPunch(punch) && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={saving || reprocessing}
+                                                            className={buttonClass}
+                                                            onClick={(event) => {
+                                                                reprocessTriggerRef.current = event.currentTarget;
+                                                                setReprocessingPunch(punch);
+                                                            }}
+                                                        >
+                                                            Reprocess
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -1329,7 +1523,65 @@ export function BiometricSettings({
                     Refresh biometric data
                 </button>
             </div>
-            {reprocessingPunch && typeof document !== "undefined" && createPortal(
+            {ignoringPunch && typeof document !== "undefined" && createPortal(
+            <div
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+                onClick={() => {
+                    if (!ignoring) setIgnoringPunch(null);
+                }}
+            >
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="ignore-punch-title"
+                    className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <h4 id="ignore-punch-title" className="text-base font-semibold text-slate-900">
+                        Ignore biometric punch
+                    </h4>
+                    <p className="mt-1 text-xs text-slate-600">
+                        The punch stays in Punch history and audit logs, but will not create or modify attendance.
+                    </p>
+                    <div className="mt-4 space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                        <p><span className="font-medium text-slate-500">Employee:</span> {ignoringPunch.employee ? `${ignoringPunch.employee.firstName} ${ignoringPunch.employee.lastName}`.trim() : "Unmapped"}</p>
+                        <p><span className="font-medium text-slate-500">Device PIN:</span> {ignoringPunch.pin}</p>
+                        <p><span className="font-medium text-slate-500">Punch time:</span> {new Date(ignoringPunch.occurredAt).toLocaleString()}</p>
+                    </div>
+                    <label className="mt-4 block text-xs font-medium text-slate-700">
+                        Reason (required)
+                        <textarea
+                            rows={3}
+                            required
+                            value={ignoreReason}
+                            onChange={(e) => setIgnoreReason(e.target.value)}
+                            placeholder="e.g. Duplicate test punch on device"
+                            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                        />
+                    </label>
+                    <div className="mt-5 flex justify-end gap-2">
+                        <button
+                            type="button"
+                            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                            disabled={ignoring}
+                            onClick={() => setIgnoringPunch(null)}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                            disabled={ignoring || ignoreReason.trim().length < 3}
+                            onClick={() => void confirmIgnorePunch()}
+                        >
+                            {ignoring ? "Ignoring..." : "Ignore punch"}
+                        </button>
+                    </div>
+                </div>
+            </div>,
+            document.body,
+        )}
+        {reprocessingPunch && typeof document !== "undefined" && createPortal(
                 <div
                     className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
                     onClick={() => {

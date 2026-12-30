@@ -315,3 +315,42 @@ test("biometric ignored punch recovery eligibility checks status, direction, and
     false,
   );
 });
+
+test("netWorkedMinutes subtracts multiple completed and active breaks without going negative", () => {
+  import("../src/modules/attendance/calendar").then(({ totalBreakMinutes, netWorkedMinutes }) => {
+    const clockIn = new Date("2026-12-30T04:00:00Z"); // 09:00 PKT
+    const clockOut = new Date("2026-12-30T13:00:00Z"); // 18:00 PKT (9h = 540m)
+    const breaks = [
+      {
+        startedAt: new Date("2026-12-30T06:00:00Z"),
+        endedAt: new Date("2026-12-30T06:15:00Z"),
+        durationMinutes: 15,
+      },
+      {
+        startedAt: new Date("2026-12-30T09:00:00Z"),
+        endedAt: new Date("2026-12-30T10:00:00Z"),
+        durationMinutes: 60,
+      },
+    ];
+    assert.equal(totalBreakMinutes(breaks, clockOut), 75);
+    assert.equal(netWorkedMinutes(clockIn, clockOut, clockOut, breaks), 465);
+
+    // Active break counts up to now
+    const now = new Date("2026-12-30T09:30:00Z");
+    const activeBreaks = [
+      {
+        startedAt: new Date("2026-12-30T09:00:00Z"),
+        endedAt: null,
+        durationMinutes: null,
+      },
+    ];
+    assert.equal(totalBreakMinutes(activeBreaks, now), 30);
+    assert.equal(netWorkedMinutes(clockIn, null, now, activeBreaks), 300);
+
+    // Never returns negative net minutes
+    assert.equal(
+      netWorkedMinutes(clockIn, new Date("2026-12-30T04:30:00Z"), clockOut, breaks),
+      0,
+    );
+  });
+});

@@ -36,6 +36,7 @@ import {
 import { BiometricSettings } from "./BiometricSettings";
 import { FeatureSettings } from "./FeatureSettings";
 import { AttendanceSettings } from "./AttendanceSettings";
+import { DepartmentSettings } from "./DepartmentSettings";
 import { WhatsAppIntegration } from "./whatsapp/WhatsAppIntegration";
 import { Toggle } from "./whatsapp/shared";
 import { readPosition } from "@/lib/clock-client";
@@ -43,6 +44,7 @@ import { readPosition } from "@/lib/clock-client";
 const tabs = [
   { id: "company", label: "Company" },
   { id: "branches", label: "Branches" },
+  { id: "departments", label: "Departments" },
   { id: "attendance", label: "Attendance" },
   { id: "roles", label: "Roles & access" },
   { id: "invitations", label: "Invitations" },
@@ -52,7 +54,7 @@ const tabs = [
 ] as const;
 
 /** Tabs only owners and admins see: everything here needs admin rights on the server. */
-const managerTabs = new Set<string>(["attendance", "roles", "invitations", "integrations", "features", "audit-logs"]);
+const managerTabs = new Set<string>(["departments", "attendance", "roles", "invitations", "integrations", "features", "audit-logs"]);
 
 type TabId = (typeof tabs)[number]["id"];
 
@@ -1808,6 +1810,15 @@ export function SettingsView({
               )}
             </div>
           </div>
+        </GlassCard>
+      )}
+
+      {tab === "departments" && canManage && (
+        <GlassCard
+          title="Departments"
+          icon={<Building2 size={15} />}
+        >
+          <DepartmentSettings canManage={canManage} />
         </GlassCard>
       )}
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clock3, Loader2, LogOut, MessageCircle } from "lucide-react";
+import { Clock3, Coffee, Loader2, LogOut, MessageCircle, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/kit";
 import { ATTENDANCE_CHANGED_EVENT } from "@/components/modules/attendance/LiveAttendance";
@@ -11,19 +11,30 @@ import { useFeatureFlags } from "./FeatureFlags";
 import { clockAction } from "@/lib/clock-client";
 
 type Me = { linked: boolean; open: { clockIn: string; source: string } | null };
+type BreakStatus = {
+  attendanceId: string | null;
+  activeBreak: { id: string; startedAt: string } | null;
+  totalBreakMinutes: number;
+};
 
-/** Clock in / out from anywhere. Hidden for accounts without an employee profile. */
+/** Clock in / out and break tracking from anywhere. Hidden for accounts without an employee profile. */
 export function ClockButton() {
   const router = useRouter();
   const toast = useToast();
   const { isOn } = useFeatureFlags();
   const [me, setMe] = useState<Me | null>(null);
+  const [breakStatus, setBreakStatus] = useState<BreakStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [breakBusy, setBreakBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/attendance/me", { cache: "no-store" });
-      if (res.ok) setMe((await res.json()) as Me);
+      const [meRes, brRes] = await Promise.all([
+        fetch("/api/v1/attendance/me", { cache: "no-store" }),
+        fetch("/api/v1/attendance/breaks", { cache: "no-store" }),
+      ]);
+      if (meRes.ok) setMe((await meRes.json()) as Me);
+      if (brRes.ok) setBreakStatus((await brRes.json()) as BreakStatus);
     } catch {
       /* offline: keep what we have */
     }
@@ -64,21 +75,71 @@ export function ClockButton() {
     }
   }
 
+  async function toggleBreak() {
+    if (breakBusy) return;
+    setBreakBusy(true);
+    const onBreak = Boolean(breakStatus?.activeBreak);
+    try {
+      const res = await fetch(
+        onBreak ? "/api/v1/attendance/breaks/end" : "/api/v1/attendance/breaks/start",
+        { method: "POST" },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error ?? "Unable to update break.");
+      toast(onBreak ? "Break ended. Welcome back!" : "Break started.", "success");
+      await load();
+      window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));
+      router.refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Unable to update break.", "error");
+    } finally {
+      setBreakBusy(false);
+    }
+  }
+
+  const onBreak = Boolean(breakStatus?.activeBreak);
+  const breakSince = breakStatus?.activeBreak
+    ? new Date(breakStatus.activeBreak.startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    : "";
+
   return (
-    <button
-      type="button"
-      onClick={act}
-      disabled={busy}
-      title={clockedIn ? `Clocked in since ${since}${me.open?.source === "biometric" ? " (biometric)" : ""}. Click to clock out.` : "Clock in now"}
-      className={cn(
-        "inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-60 sm:px-4",
-        clockedIn ? "border border-emerald-500/50 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "glass-strong text-white hover:border-gold-500/70 hover:bg-gold-50",
+    <div className="inline-flex items-center gap-2">
+      {clockedIn && (
+        <button
+          type="button"
+          onClick={toggleBreak}
+          disabled={breakBusy}
+          title={
+            onBreak
+              ? `On break since ${breakSince}. Click to end break and resume working.`
+              : `Start a break${breakStatus?.totalBreakMinutes ? ` (${breakStatus.totalBreakMinutes}m taken today)` : ""}`
+          }
+          className={cn(
+            "inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-60 sm:px-4",
+            onBreak
+              ? "border-amber-500/60 bg-amber-50 text-amber-800 hover:bg-amber-100"
+              : "border-white/20 bg-white/10 text-white hover:bg-white/15",
+          )}
+        >
+          {breakBusy ? <Loader2 size={16} className="animate-spin" /> : onBreak ? <Play size={15} /> : <Coffee size={15} />}
+          <span className="hidden lg:inline">{onBreak ? `End break · ${breakSince}` : "Start break"}</span>
+        </button>
       )}
-    >
-      {busy ? <Loader2 size={16} className="animate-spin" /> : clockedIn ? <LogOut size={16} /> : <Clock3 size={16} />}
-      <span className="hidden md:inline">{clockedIn ? `Clock out · ${since}` : "Clock in"}</span>
-      {clockedIn && <span className="size-2 animate-pulse rounded-full bg-emerald-500 md:hidden" />}
-    </button>
+      <button
+        type="button"
+        onClick={act}
+        disabled={busy}
+        title={clockedIn ? `Clocked in since ${since}${me.open?.source === "biometric" ? " (biometric)" : ""}. Click to clock out.` : "Clock in now"}
+        className={cn(
+          "inline-flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-60 sm:px-4",
+          clockedIn ? "border border-emerald-500/50 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "glass-strong text-white hover:border-gold-500/70 hover:bg-gold-50",
+        )}
+      >
+        {busy ? <Loader2 size={16} className="animate-spin" /> : clockedIn ? <LogOut size={16} /> : <Clock3 size={16} />}
+        <span className="hidden md:inline">{clockedIn ? `Clock out · ${since}` : "Clock in"}</span>
+        {clockedIn && <span className="size-2 animate-pulse rounded-full bg-emerald-500 md:hidden" />}
+      </button>
+    </div>
   );
 }
 

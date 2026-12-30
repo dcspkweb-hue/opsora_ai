@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
-import { dateKeyIn, isDateKey, weekKeys, workedMinutes, zonedDayRange, zonedDayStart, addDays } from "./calendar";
+import { dateKeyIn, isDateKey, netWorkedMinutes, totalBreakMinutes, weekKeys, zonedDayRange, zonedDayStart, addDays } from "./calendar";
 
 export const attendanceDayFilters = z.object({
   date: z.string().refine(isDateKey, "Use a date like 2026-12-18.").optional(),
@@ -23,6 +23,15 @@ export type AttendanceDayRecord = {
   clockIn: string;
   clockOut: string | null;
   workedMinutes: number;
+  breakMinutes: number;
+  breaks: Array<{
+    id: string;
+    startedAt: string;
+    endedAt: string | null;
+    durationMinutes: number | null;
+    source: string;
+    notes: string | null;
+  }>;
   minutesLate: number;
   source: string;
   shift: { startsAt: string; endsAt: string } | null;
@@ -103,6 +112,17 @@ export async function getAttendanceDay(
       include: {
         employee: { select: { id: true, firstName: true, lastName: true, location: { select: { name: true } } } },
         shift: { select: { startsAt: true, endsAt: true } },
+        breaks: {
+          orderBy: { startedAt: "asc" },
+          select: {
+            id: true,
+            startedAt: true,
+            endedAt: true,
+            durationMinutes: true,
+            source: true,
+            notes: true,
+          },
+        },
         _count: { select: { exceptions: true } },
       },
       orderBy: { clockIn: "desc" },
@@ -155,7 +175,16 @@ export async function getAttendanceDay(
     clockIns > records.length
       ? await db.attendance.findMany({
           where: dayWhere,
-          select: { employeeId: true, clockIn: true, clockOut: true, minutesLate: true, source: true },
+          select: {
+            employeeId: true,
+            clockIn: true,
+            clockOut: true,
+            minutesLate: true,
+            source: true,
+            breaks: {
+              select: { startedAt: true, endedAt: true, durationMinutes: true },
+            },
+          },
         })
       : records;
 
@@ -171,7 +200,7 @@ export async function getAttendanceDay(
     if (row.source === "biometric") biometric += 1;
     if (!row.clockOut) open += 1;
     // A missed clock-out has no reliable end, so it adds no hours.
-    if (row.clockOut || !isPastDay) worked += workedMinutes(row.clockIn, row.clockOut, now);
+    if (row.clockOut || !isPastDay) worked += netWorkedMinutes(row.clockIn, row.clockOut, now, row.breaks);
   }
 
   const rostered = new Map<string, (typeof shifts)[number]>();
@@ -205,6 +234,7 @@ export async function getAttendanceDay(
     },
     records: records.map((record) => {
       const state: AttendanceDayRecord["state"] = record.clockOut ? "closed" : isPastDay ? "missing-clock-out" : "open";
+      const breakMins = totalBreakMinutes(record.breaks, record.clockOut ?? now);
       return {
         id: record.id,
         employeeId: record.employee.id,
@@ -213,7 +243,16 @@ export async function getAttendanceDay(
         clockIn: record.clockIn.toISOString(),
         clockOut: record.clockOut?.toISOString() ?? null,
         // A missed clock-out has no reliable end, so it adds no hours.
-        workedMinutes: state === "missing-clock-out" ? 0 : workedMinutes(record.clockIn, record.clockOut, now),
+        workedMinutes: state === "missing-clock-out" ? 0 : netWorkedMinutes(record.clockIn, record.clockOut, now, record.breaks),
+        breakMinutes: breakMins,
+        breaks: record.breaks.map((b) => ({
+          id: b.id,
+          startedAt: b.startedAt.toISOString(),
+          endedAt: b.endedAt?.toISOString() ?? null,
+          durationMinutes: b.durationMinutes,
+          source: b.source,
+          notes: b.notes,
+        })),
         minutesLate: record.minutesLate,
         source: record.source,
         shift: record.shift ? { startsAt: record.shift.startsAt.toISOString(), endsAt: record.shift.endsAt.toISOString() } : null,

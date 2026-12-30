@@ -77,3 +77,37 @@ export function formatMinutes(minutes: number): string {
   const m = minutes % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
 }
+
+/**
+ * Total break duration in minutes across a list of break records.
+ * Open breaks (endedAt === null) count up to `now` (never negative).
+ */
+export function totalBreakMinutes(
+  breaks: Array<{ startedAt: Date; endedAt: Date | null; durationMinutes?: number | null }>,
+  now: Date,
+): number {
+  let total = 0;
+  for (const b of breaks) {
+    if (b.endedAt) {
+      total +=
+        typeof b.durationMinutes === "number" && b.durationMinutes >= 0
+          ? b.durationMinutes
+          : Math.max(0, Math.floor((b.endedAt.getTime() - b.startedAt.getTime()) / 60_000));
+    } else {
+      total += Math.max(0, Math.floor((now.getTime() - b.startedAt.getTime()) / 60_000));
+    }
+  }
+  return total;
+}
+
+/** Net working minutes after subtracting actual break duration (never below 0). */
+export function netWorkedMinutes(
+  clockIn: Date,
+  clockOut: Date | null,
+  now: Date,
+  breaks: Array<{ startedAt: Date; endedAt: Date | null; durationMinutes?: number | null }>,
+): number {
+  const gross = workedMinutes(clockIn, clockOut, now);
+  const breakMins = totalBreakMinutes(breaks, clockOut ?? now);
+  return Math.max(0, gross - breakMins);
+}
